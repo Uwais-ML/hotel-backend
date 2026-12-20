@@ -1,0 +1,19 @@
+"""SQLAlchemy table objects built from db/db.schema.json."""
+
+from __future__ import annotations
+
+from db.database import build_metadata
+
+metadata, TABLES = build_metadata()
+
+ceos = TABLES["ceos"]
+branches = TABLES["branches"]
+employees = TABLES["employees"]
+tickets = TABLES["tickets"]
+customers = TABLES["customers"]
+stays = TABLES["stays"]
+floors = TABLES["floors"]
+rooms = TABLES["rooms"]
+bookings = TABLES["bookings"]
+tasks = TABLES["tasks"]
+notifications = TABLES["notifications"]

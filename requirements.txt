@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-jose[cryptography]
+bcrypt
+psycopg2-binary
+sqlalchemy
+pydantic-settings
+python-multipart
+email-validator

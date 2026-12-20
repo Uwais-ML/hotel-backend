@@ -1,0 +1,124 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f4f5f7;
+  color: #1f2328;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: #1f2328;
+  color: #fff;
+}
+header h1 { margin: 0; font-size: 18px; }
+#auth-bar { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+main { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+.card {
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+h2 { margin: 0 0 12px; font-size: 16px; }
+h3 { margin: 0 0 8px; font-size: 15px; }
+.hidden { display: none !important; }
+label { display: block; margin-bottom: 8px; font-size: 13px; }
+input, select, textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font-size: 14px;
+  background: #fff;
+}
+input[type="checkbox"] { display: inline-block; width: auto; margin: 0; }
+input[type="file"] { padding: 4px; }
+button {
+  padding: 6px 12px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #f6f8fa;
+  cursor: pointer;
+  font-size: 13px;
+}
+button[type="submit"] { background: #0969da; color: #fff; border-color: #0969da; }
+button.danger { color: #cf222e; }
+button:disabled { opacity: 0.5; cursor: default; }
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.tab.active { background: #0969da; color: #fff; border-color: #0969da; }
+.inline-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin-top: 12px;
+}
+.inline-form button { height: 31px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; font-size: 14px; color: #0969da; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+th { color: #57606a; font-weight: 600; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 8px; }
+.row label { margin-bottom: 0; min-width: 220px; }
+.hint { color: #57606a; font-size: 13px; margin: 6px 0; }
+.ok-text { color: #1a7f37; }
+.warn-text { color: #9a6700; }
+.floor-block {
+  border: 1px solid #eaeef2;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-top: 12px;
+}
+.floor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.panel {
+  border: 1px solid #54aeff;
+  background: #f6fbff;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 12px;
+}
+.guest-row {
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 10px;
+  background: #fff;
+}
+.guest-fields { margin-top: 8px; }
+#message { padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+#message.error { background: #ffebe9; border: 1px solid #ff8182; }
+#message.ok { background: #dafbe1; border: 1px solid #4ac26b; }
+#message.info { background: #ddf4ff; border: 1px solid #54aeff; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #eaeef2; white-space: nowrap; }
+.badge.pending { background: #fff8c5; }
+.badge.accepted { background: #dafbe1; }
+.badge.declined { background: #ffebe9; }
+.badge.status-booked, .badge.status-upcoming { background: #ddf4ff; }
+.badge.status-check_in_pending, .badge.status-check_out_pending { background: #fff8c5; }
+.badge.status-checked_in, .badge.status-in_progress { background: #dafbe1; }
+.badge.status-checked_out, .badge.status-completed { background: #eaeef2; }
+.badge.task-assigned { background: #ddf4ff; }
+.badge.task-in_progress { background: #fff8c5; }
+.badge.task-submitted { background: #fbefff; }
+.badge.task-approved { background: #dafbe1; }
+.badge.task-rejected { background: #ffebe9; }
+.badge.overdue { background: #ffebe9; color: #cf222e; }
+#notifications-list tr.unread td { font-weight: 600; }
+#task-action-panel form { margin-top: 4px; }
+#task-action-panel form > .actions { margin-top: 12px; }
+.empty { color: #57606a; font-size: 13px; }

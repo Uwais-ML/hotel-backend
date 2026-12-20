@@ -1,0 +1,70 @@
+"""FastAPI application entry point: routers, static UI and health check."""
+
+from __future__ import annotations
+
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = BACKEND_DIR.parent
+for _path in (str(PROJECT_ROOT), str(BACKEND_DIR)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.routers import (
+    auth,
+    availability,
+    bookings,
+    branches,
+    customers,
+    employees,
+    layout,
+    notifications,
+    stays,
+    tasks,
+    tickets,
+)
+from db.database import init_db
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Hotel Backend", lifespan=lifespan)
+
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/ui", StaticFiles(directory=FRONTEND_DIR, html=True), name="ui")
+
+for _router in (
+    auth.router,
+    branches.router,
+    employees.router,
+    customers.router,
+    stays.router,
+    layout.router,
+    availability.router,
+    bookings.router,
+    tasks.router,
+    notifications.router,
+    tickets.router,
+):
+    app.include_router(_router)
+
+
+@app.get("/", include_in_schema=False)
+def frontend_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/ui/")
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}

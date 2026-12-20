@@ -1,0 +1,70 @@
+import { $, actionButton, api, cell, clearMessage, refreshApp, showMessage, store } from "./core.js";
+
+export async function loadTickets() {
+  const container = $("tickets-list");
+  try {
+    const { data } = await api("GET", "/tickets");
+    container.innerHTML = "";
+    if (!data.length) {
+      container.innerHTML = '<p class="empty">No tickets to show.</p>';
+      return;
+    }
+    const isCeoUser = store.user.user_type === "ceo";
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>ID</th><th>Action</th><th>Branch</th><th>Target</th><th>Payload</th><th>Reason</th><th>Status</th>" +
+      (isCeoUser ? "<th>Actions</th>" : "") + "</tr></thead>";
+    const tbody = document.createElement("tbody");
+    for (const t of data) {
+      const tr = document.createElement("tr");
+      tr.append(
+        cell(t.id),
+        cell(t.action),
+        cell(t.branch_id),
+        cell(t.target_id),
+        cell(JSON.stringify(t.payload)),
+        cell(t.reason)
+      );
+      const statusTd = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "badge " + t.status;
+      badge.textContent = t.status;
+      statusTd.append(badge);
+      if (t.review_note) statusTd.append(document.createTextNode(" " + t.review_note));
+      tr.append(statusTd);
+      if (isCeoUser) {
+        const td = document.createElement("td");
+        td.className = "actions";
+        if (t.status === "pending") {
+          td.append(
+            actionButton("Accept", "", () => reviewTicket(t, "accept")),
+            actionButton("Decline", "danger", () => reviewTicket(t, "decline"))
+          );
+        }
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    table.append(tbody);
+    container.append(table);
+  } catch (err) {
+    container.innerHTML = "";
+    showMessage(err.message, "error");
+  }
+}
+
+async function reviewTicket(ticket, decision) {
+  const note = window.prompt(
+    (decision === "accept" ? "Accept" : "Decline") + " ticket #" + ticket.id + " (optional note):",
+    ""
+  );
+  if (note === null) return;
+  try {
+    clearMessage();
+    await api("POST", "/tickets/" + ticket.id + "/" + decision, note.trim() ? { note: note.trim() } : {});
+    showMessage("Ticket #" + ticket.id + " " + decision + "ed.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+    await loadTickets();
+  }
+}

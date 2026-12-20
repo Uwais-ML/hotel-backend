@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hotel Backend</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <header>
+    <h1>Hotel Backend</h1>
+    <div id="auth-bar" class="hidden">
+      <span id="who"></span>
+      <button id="logout-btn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="message" class="hidden"></div>
+
+    <section id="login-view">
+      <div class="tabs">
+        <button type="button" data-login-tab="ceo" class="tab active">CEO</button>
+        <button type="button" data-login-tab="employee" class="tab">Employee</button>
+      </div>
+
+      <form id="ceo-login-form" class="login-form card">
+        <h2>CEO login</h2>
+        <label>Name <input name="name" required></label>
+        <label>Password <input name="password" type="password" required></label>
+        <button type="submit">Log in</button>
+      </form>
+
+      <form id="employee-login-form" class="login-form card hidden">
+        <h2>Employee login</h2>
+        <label>Email <input name="email" type="email" required></label>
+        <label>Password <input name="password" type="password" required></label>
+        <button type="submit">Log in</button>
+      </form>
+
+      <details class="card">
+        <summary>Create the first CEO</summary>
+        <form id="ceo-register-form">
+          <label>Name <input name="name" required></label>
+          <label>Password <input name="password" type="password" required minlength="4"></label>
+          <button type="submit">Create CEO</button>
+        </form>
+      </details>
+    </section>
+
+    <section id="app-view" class="hidden">
+      <section class="card">
+        <h2>Notifications <span id="notifications-count" class="hint"></span></h2>
+        <div id="notifications-list"></div>
+      </section>
+
+      <section class="card">
+        <h2>Branches</h2>
+        <div id="branches-list"></div>
+        <details>
+          <summary>New branch</summary>
+          <form id="branch-create-form" class="inline-form">
+            <label>Location <input name="location" required></label>
+            <label>Normal rooms <input name="normal_rooms_available" type="number" min="0" value="0"></label>
+            <label>Deluxe rooms <input name="deluxe_rooms_available" type="number" min="0" value="0"></label>
+            <label>Manager ID <input name="manager_id" type="number" min="1"></label>
+            <label>Reason (needed when you are not a CEO) <input name="reason"></label>
+            <button type="submit">Create branch</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Hotel layout</h2>
+        <p class="hint">Floors, rooms, facilities and packages of each branch. Only a CEO can change the layout.</p>
+        <div class="row">
+          <label>Branch <select id="layout-branch"></select></label>
+          <button id="layout-refresh-btn" type="button">Reload layout</button>
+        </div>
+        <div id="layout-list"></div>
+        <div id="layout-admin">
+          <details>
+            <summary>Add floor</summary>
+            <form id="floor-create-form" class="inline-form">
+              <label>Floor number <input name="floor_number" type="number" required value="1"></label>
+              <label>Floor name <input name="name" placeholder="First floor"></label>
+              <button type="submit">Add floor</button>
+            </form>
+          </details>
+          <details>
+            <summary>Add room</summary>
+            <form id="room-create-form" class="inline-form">
+              <label>Floor <select name="floor_id" id="room-floor-select" required></select></label>
+              <label>Room number <input name="room_number" required placeholder="101"></label>
+              <label>Room type <input name="room_type" required value="normal"></label>
+              <label>Facilities (comma separated) <input name="facilities" placeholder="AC, TV, WiFi"></label>
+              <label>Packages (comma separated) <input name="packages" placeholder="Breakfast, Spa"></label>
+              <label>Notes <input name="notes"></label>
+              <button type="submit">Add room</button>
+            </form>
+          </details>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Availability and booking</h2>
+        <p class="hint">Pick a branch and dates to see which rooms are free. Select the rooms, then book them for the customer.</p>
+        <form id="availability-form" class="inline-form">
+          <label>Branch <select name="branch_id" id="availability-branch" required></select></label>
+          <label>Check in <input name="check_in_date" id="availability-check-in" type="date" required></label>
+          <label>Check out <input name="check_out_date" id="availability-check-out" type="date" required></label>
+          <label>Room type (optional) <input name="room_type" placeholder="normal / deluxe"></label>
+          <button type="submit">Check availability</button>
+        </form>
+        <div id="availability-summary" class="hint"></div>
+        <div id="availability-list"></div>
+
+        <div id="room-history-panel" class="panel hidden"></div>
+
+        <div id="booking-panel" class="panel hidden">
+          <h3>Book selected rooms</h3>
+          <p id="booking-panel-info" class="hint"></p>
+          <div id="booking-guests"></div>
+          <div class="actions">
+            <button id="add-guest-btn" type="button">Add another guest</button>
+          </div>
+          <label>Booking notes <input id="booking-notes" placeholder="Optional"></label>
+          <p class="hint">Check every guest's name and Aadhaar number before you confirm. Add a phone number for each guest.</p>
+          <div class="actions">
+            <button id="confirm-booking-btn" type="button">Confirm booking</button>
+            <button id="close-booking-btn" type="button">Close</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Bookings</h2>
+        <div id="bookings-list"></div>
+      </section>
+
+      <section class="card">
+        <h2>Stays</h2>
+        <div class="row">
+          <label>Status
+            <select id="stay-status-filter">
+              <option value="">All</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="check_in_pending">Check-in pending</option>
+              <option value="checked_in">Checked in</option>
+              <option value="check_out_pending">Check-out pending</option>
+              <option value="checked_out">Checked out</option>
+            </select>
+          </label>
+        </div>
+        <div id="stays-list"></div>
+        <details>
+          <summary>New stay (manual entry)</summary>
+          <form id="stay-create-form" class="inline-form">
+            <label>Customer ID <input name="customer_id" type="number" min="1" required></label>
+            <label>Branch ID <input name="branch_id" type="number" min="1"></label>
+            <label>Check in <input name="check_in_date" type="date" required></label>
+            <label>Check out <input name="check_out_date" type="date" required></label>
+            <label>Room type <input name="room_type"></label>
+            <label>Room number <input name="room_number"></label>
+            <label>Notes <input name="notes"></label>
+            <button type="submit">Create stay</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Customers</h2>
+        <div id="customers-list"></div>
+        <details>
+          <summary>New customer</summary>
+          <form id="customer-create-form" class="inline-form">
+            <label>Name <input name="name" required></label>
+            <label>Booking ID <input name="booking_id" required></label>
+            <label>Aadhaar number <input name="aadhaar_number" required inputmode="numeric"></label>
+            <label>Phone number <input name="phone_number" required></label>
+            <label>Email <input name="email" type="email"></label>
+            <label>Branch ID <input name="branch_id" type="number" min="1"></label>
+            <button type="submit">Create customer</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card" id="employees-card">
+        <h2>Employees</h2>
+        <div id="employees-list"></div>
+        <details>
+          <summary>New employee</summary>
+          <form id="employee-create-form" class="inline-form">
+            <label>Name <input name="name" required></label>
+            <label>Email <input name="email" type="email" required></label>
+            <label>Password <input name="password" type="password" required minlength="4"></label>
+            <label>Role <input name="role" required value="staff"></label>
+            <label>Salary <input name="salary" type="number" min="0" value="0"></label>
+            <label>Branch ID <input name="branch_id" type="number" min="1" required></label>
+            <label>Manager ID <input name="manager_id" type="number" min="1"></label>
+            <label>Reason (needed when you are not a CEO) <input name="reason"></label>
+            <button type="submit">Create employee</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Tasks</h2>
+        <p class="hint">A CEO gives a task to a manager. The manager can forward it to an employee. The person who gave the task checks the work. A change proposed in the task, such as a salary change, is applied only after the task giver approves it.</p>
+        <div id="tasks-list"></div>
+        <details id="task-create-box">
+          <summary>Give a new task to a manager (CEO)</summary>
+          <form id="task-create-form" class="inline-form">
+            <label>Title <input name="title" required></label>
+            <label>Details <input name="description"></label>
+            <label>Manager <select name="assignee_id" id="task-manager-select" required></select></label>
+            <label>Timer (minutes, optional) <input name="timer_minutes" type="number" min="1"></label>
+            <button type="submit">Give task</button>
+          </form>
+        </details>
+        <div id="task-action-panel" class="panel hidden"></div>
+      </section>
+
+      <section class="card" id="tickets-card">
+        <h2>Tickets</h2>
+        <div id="tickets-list"></div>
+        <button id="refresh-btn" type="button">Refresh</button>
+      </section>
+    </section>
+  </main>
+
+  <script type="module" src="/ui/js/main.js"></script>
+</body>
+</html>
