@@ -6,6 +6,8 @@ const USER_KEY = "hotel_user";
 export const store = {
   user: null,
   employeesCache: [],
+  branches: [],
+  layout: null,
 };
 
 export const $ = (id) => document.getElementById(id);
@@ -38,6 +40,7 @@ export function saveSession(data) {
     role: data.role,
     user_type: data.user_type,
     branch_id: data.branch_id,
+    permissions: data.user_type === "ceo" ? ["*"] : data.permissions || [],
   });
 }
 
@@ -45,6 +48,9 @@ export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   store.user = null;
+  store.employeesCache = [];
+  store.branches = [];
+  store.layout = null;
 }
 
 let onUnauthorized = () => {};
@@ -135,6 +141,13 @@ export function cell(text) {
   return td;
 }
 
+export function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
 export function actionButton(label, className, onClick) {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -146,6 +159,88 @@ export function actionButton(label, className, onClick) {
 
 export function isCeo() {
   return Boolean(store.user && store.user.user_type === "ceo");
+}
+
+function endpointPattern(template) {
+  const parts = template.split(/\{[^/}]+\}/);
+  const source = parts
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[^/]+");
+  return new RegExp("^" + source + "$");
+}
+
+// Access is only the endpoint list the CEO ticked. The role name gives nothing.
+export function hasPermission(method, path) {
+  if (isCeo()) return true;
+  const perms = (store.user && store.user.permissions) || [];
+  return perms.some((entry) => {
+    if (entry === "*") return true;
+    const [entryMethod, ...rest] = String(entry).split(" ");
+    if (entryMethod !== method) return false;
+    const template = rest.join(" ");
+    return template === path || endpointPattern(template).test(path);
+  });
+}
+
+export function hasAnyPermission(...entries) {
+  if (isCeo()) return true;
+  return entries.some((entry) => {
+    const [method, ...rest] = entry.split(" ");
+    return hasPermission(method, rest.join(" "));
+  });
+}
+
+export function canManage() {
+  return (
+    isCeo() ||
+    hasAnyPermission(
+      "GET /employees",
+      "POST /employees",
+      "GET /employees/{employee_id}",
+      "PATCH /employees/{employee_id}",
+      "DELETE /employees/{employee_id}"
+    )
+  );
+}
+
+// Send a change. A non-CEO must give a reason, because the API raises a ticket.
+export async function applyChange(method, path, payload) {
+  let body = payload === undefined ? undefined : { ...payload };
+  let url = path;
+  if (!isCeo() && method !== "GET") {
+    const reason = window.prompt("Reason for this change (a CEO must approve it):", "");
+    if (reason === null) return { cancelled: true };
+    if (!reason.trim()) {
+      showMessage("A reason is required to raise a ticket.", "error");
+      return { cancelled: true };
+    }
+    // Always use the query so it works for every endpoint model.
+    url += (url.includes("?") ? "&" : "?") + "reason=" + encodeURIComponent(reason.trim());
+  }
+  clearMessage();
+  const result = await api(method, url, body);
+  if (result.status === 202) {
+    showMessage(
+      "Ticket #" + result.data.id + " raised (" + result.data.action +
+        "). A CEO must accept it before the change is applied.",
+      "info"
+    );
+  }
+  return result;
+}
+
+function dateOnly(date) {
+  return (
+    date.getFullYear() +
+    "-" +
+    String(date.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(date.getDate()).padStart(2, "0")
+  );
+}
+
+export function todayString(offsetDays = 0) {
+  return dateOnly(new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000));
 }
 
 export async function submitChange(method, path, payload, form) {

@@ -22,14 +22,16 @@ export function logout() {
 export function renderAuth() {
   const loggedIn = Boolean(store.user && getToken());
   $("login-view").classList.toggle("hidden", loggedIn);
-  $("app-view").classList.toggle("hidden", !loggedIn);
-  $("auth-bar").classList.toggle("hidden", !loggedIn);
+  $("app-shell").classList.toggle("hidden", !loggedIn);
   if (loggedIn) {
     const user = store.user;
     const branch = user.branch_id != null ? " (branch " + user.branch_id + ")" : "";
     $("who").textContent = user.name + " - " + user.role + branch;
     defaultDates();
+    if (!location.hash) location.hash = "#/dashboard";
     refreshApp();
+  } else {
+    document.querySelectorAll(".page").forEach((page) => page.classList.add("hidden"));
   }
 }
 
@@ -97,6 +99,7 @@ export function startAuth() {
         role: data.role,
         user_type: data.user_type,
         branch_id: data.branch_id,
+        permissions: data.user_type === "ceo" ? ["*"] : data.permissions || [],
       });
       renderAuth();
     })

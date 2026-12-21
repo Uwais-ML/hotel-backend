@@ -2,155 +2,607 @@
   "tables": {
     "ceos": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "name": { "type": "varchar(120)", "nullable": false, "unique": true },
-        "password": { "type": "text", "nullable": false }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "name": {
+          "type": "varchar(120)",
+          "nullable": false,
+          "unique": true
+        },
+        "password": {
+          "type": "text",
+          "nullable": false
+        }
       }
     },
     "branches": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "location": { "type": "varchar(255)", "nullable": false },
-        "manager_id": { "type": "integer", "nullable": true, "references": "employees.id", "ondelete": "SET NULL" },
-        "normal_rooms_available": { "type": "integer", "nullable": false, "default": 0 },
-        "deluxe_rooms_available": { "type": "integer", "nullable": false, "default": 0 }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "location": {
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        "manager_id": {
+          "type": "integer",
+          "nullable": true,
+          "references": "employees.id",
+          "ondelete": "SET NULL"
+        },
+        "normal_rooms_available": {
+          "type": "integer",
+          "nullable": false,
+          "default": 0
+        },
+        "deluxe_rooms_available": {
+          "type": "integer",
+          "nullable": false,
+          "default": 0
+        }
       }
     },
     "employees": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "name": { "type": "varchar(120)", "nullable": false },
-        "email": { "type": "varchar(255)", "nullable": false, "unique": true },
-        "password": { "type": "text", "nullable": false },
-        "role": { "type": "varchar(50)", "nullable": false },
-        "salary": { "type": "integer", "nullable": false, "default": 0 },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "RESTRICT" },
-        "manager_id": { "type": "integer", "nullable": true, "references": "employees.id", "ondelete": "SET NULL" },
-        "permissions": { "type": "jsonb", "nullable": false, "default": [] }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "name": {
+          "type": "varchar(120)",
+          "nullable": false
+        },
+        "email": {
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        "password": {
+          "type": "text",
+          "nullable": false
+        },
+        "role": {
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        "salary": {
+          "type": "integer",
+          "nullable": false,
+          "default": 0
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "RESTRICT"
+        },
+        "manager_id": {
+          "type": "integer",
+          "nullable": true,
+          "references": "employees.id",
+          "ondelete": "SET NULL"
+        },
+        "permissions": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": []
+        }
       }
     },
     "tickets": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "requested_by": { "type": "integer", "nullable": false, "references": "employees.id", "ondelete": "CASCADE" },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "CASCADE" },
-        "action": { "type": "varchar(50)", "nullable": false },
-        "target_id": { "type": "integer", "nullable": true },
-        "payload": { "type": "jsonb", "nullable": false, "default": {} },
-        "reason": { "type": "text", "nullable": false },
-        "status": { "type": "varchar(20)", "nullable": false, "default": "pending" },
-        "reviewed_by": { "type": "integer", "nullable": true, "references": "ceos.id", "ondelete": "SET NULL" },
-        "review_note": { "type": "text", "nullable": true },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" },
-        "reviewed_at": { "type": "timestamp", "nullable": true }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "requested_by": {
+          "type": "integer",
+          "nullable": false,
+          "references": "employees.id",
+          "ondelete": "CASCADE"
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "action": {
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        "target_id": {
+          "type": "integer",
+          "nullable": true
+        },
+        "payload": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": {}
+        },
+        "reason": {
+          "type": "text",
+          "nullable": false
+        },
+        "status": {
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "pending"
+        },
+        "reviewed_by": {
+          "type": "integer",
+          "nullable": true,
+          "references": "ceos.id",
+          "ondelete": "SET NULL"
+        },
+        "review_note": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        },
+        "reviewed_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "path_params": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": {}
+        }
+      }
+    },
+    "room_categories": {
+      "columns": {
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "name": {
+          "type": "varchar(80)",
+          "nullable": false
+        },
+        "description": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "floors": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "CASCADE" },
-        "name": { "type": "varchar(80)", "nullable": false },
-        "floor_number": { "type": "integer", "nullable": false },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "name": {
+          "type": "varchar(80)",
+          "nullable": false
+        },
+        "floor_number": {
+          "type": "integer",
+          "nullable": false
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "rooms": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "CASCADE" },
-        "floor_id": { "type": "integer", "nullable": false, "references": "floors.id", "ondelete": "RESTRICT" },
-        "room_number": { "type": "varchar(20)", "nullable": false },
-        "room_type": { "type": "varchar(50)", "nullable": false, "default": "normal" },
-        "facilities": { "type": "jsonb", "nullable": false, "default": [] },
-        "packages": { "type": "jsonb", "nullable": false, "default": [] },
-        "notes": { "type": "text", "nullable": true },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "floor_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "floors.id",
+          "ondelete": "RESTRICT"
+        },
+        "room_number": {
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        "room_type": {
+          "type": "varchar(50)",
+          "nullable": false,
+          "default": "normal"
+        },
+        "facilities": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": []
+        },
+        "packages": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": []
+        },
+        "notes": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "bookings": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "code": { "type": "varchar(50)", "nullable": false, "unique": true },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "RESTRICT" },
-        "check_in_date": { "type": "date", "nullable": false },
-        "check_out_date": { "type": "date", "nullable": false },
-        "guest_count": { "type": "integer", "nullable": false, "default": 1 },
-        "notes": { "type": "text", "nullable": true },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "code": {
+          "type": "varchar(50)",
+          "nullable": false,
+          "unique": true
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "RESTRICT"
+        },
+        "check_in_date": {
+          "type": "date",
+          "nullable": false
+        },
+        "check_out_date": {
+          "type": "date",
+          "nullable": false
+        },
+        "guest_count": {
+          "type": "integer",
+          "nullable": false,
+          "default": 1
+        },
+        "notes": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "customers": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "name": { "type": "varchar(120)", "nullable": false },
-        "booking_id": { "type": "varchar(50)", "nullable": false, "unique": true },
-        "aadhaar_number": { "type": "varchar(20)", "nullable": false },
-        "phone_number": { "type": "varchar(20)", "nullable": false },
-        "email": { "type": "varchar(255)", "nullable": true },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "RESTRICT" },
-        "review": { "type": "text", "nullable": false, "default": "neutral" },
-        "reviewed_at": { "type": "timestamp", "nullable": true },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "name": {
+          "type": "varchar(120)",
+          "nullable": false
+        },
+        "booking_id": {
+          "type": "varchar(50)",
+          "nullable": false,
+          "unique": true
+        },
+        "aadhaar_number": {
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        "phone_number": {
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        "email": {
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "RESTRICT"
+        },
+        "review": {
+          "type": "text",
+          "nullable": false,
+          "default": "neutral"
+        },
+        "reviewed_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "stays": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "customer_id": { "type": "integer", "nullable": false, "references": "customers.id", "ondelete": "CASCADE" },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "RESTRICT" },
-        "booking_id": { "type": "integer", "nullable": true, "references": "bookings.id", "ondelete": "CASCADE" },
-        "room_id": { "type": "integer", "nullable": true, "references": "rooms.id", "ondelete": "RESTRICT" },
-        "check_in_date": { "type": "date", "nullable": false },
-        "check_out_date": { "type": "date", "nullable": false },
-        "check_in_at": { "type": "timestamp", "nullable": true },
-        "check_out_at": { "type": "timestamp", "nullable": true },
-        "room_type": { "type": "varchar(50)", "nullable": true },
-        "room_number": { "type": "varchar(20)", "nullable": true },
-        "notes": { "type": "text", "nullable": true },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "customer_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "customers.id",
+          "ondelete": "CASCADE"
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "RESTRICT"
+        },
+        "booking_id": {
+          "type": "integer",
+          "nullable": true,
+          "references": "bookings.id",
+          "ondelete": "CASCADE"
+        },
+        "room_id": {
+          "type": "integer",
+          "nullable": true,
+          "references": "rooms.id",
+          "ondelete": "RESTRICT"
+        },
+        "check_in_date": {
+          "type": "date",
+          "nullable": false
+        },
+        "check_out_date": {
+          "type": "date",
+          "nullable": false
+        },
+        "check_in_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "check_out_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "room_type": {
+          "type": "varchar(50)",
+          "nullable": true
+        },
+        "room_number": {
+          "type": "varchar(20)",
+          "nullable": true
+        },
+        "notes": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "tasks": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "title": { "type": "varchar(200)", "nullable": false },
-        "description": { "type": "text", "nullable": true },
-        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "CASCADE" },
-        "created_by": { "type": "integer", "nullable": true, "references": "ceos.id", "ondelete": "SET NULL" },
-        "assignee_id": { "type": "integer", "nullable": false, "references": "employees.id", "ondelete": "CASCADE" },
-        "given_by_type": { "type": "varchar(10)", "nullable": false, "default": "ceo" },
-        "given_by_id": { "type": "integer", "nullable": true },
-        "forwarded_by": { "type": "integer", "nullable": true, "references": "employees.id", "ondelete": "SET NULL" },
-        "status": { "type": "varchar(20)", "nullable": false, "default": "assigned" },
-        "timer_minutes": { "type": "integer", "nullable": true },
-        "timer_set_at": { "type": "timestamp", "nullable": true },
-        "due_at": { "type": "timestamp", "nullable": true },
-        "started_at": { "type": "timestamp", "nullable": true },
-        "submitted_at": { "type": "timestamp", "nullable": true },
-        "submission_summary": { "type": "text", "nullable": true },
-        "change_action": { "type": "varchar(50)", "nullable": true },
-        "change_payload": { "type": "jsonb", "nullable": false, "default": {} },
-        "change_summary": { "type": "text", "nullable": true },
-        "reviewed_by_type": { "type": "varchar(10)", "nullable": true },
-        "reviewed_by_id": { "type": "integer", "nullable": true },
-        "review_note": { "type": "text", "nullable": true },
-        "reviewed_at": { "type": "timestamp", "nullable": true },
-        "history": { "type": "jsonb", "nullable": false, "default": [] },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" },
-        "updated_at": { "type": "timestamp", "nullable": false, "default": "now" }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "title": {
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        "description": {
+          "type": "text",
+          "nullable": true
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "created_by": {
+          "type": "integer",
+          "nullable": true,
+          "references": "ceos.id",
+          "ondelete": "SET NULL"
+        },
+        "assignee_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "employees.id",
+          "ondelete": "CASCADE"
+        },
+        "given_by_type": {
+          "type": "varchar(10)",
+          "nullable": false,
+          "default": "ceo"
+        },
+        "given_by_id": {
+          "type": "integer",
+          "nullable": true
+        },
+        "forwarded_by": {
+          "type": "integer",
+          "nullable": true,
+          "references": "employees.id",
+          "ondelete": "SET NULL"
+        },
+        "status": {
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "assigned"
+        },
+        "timer_minutes": {
+          "type": "integer",
+          "nullable": true
+        },
+        "timer_set_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "due_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "started_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "submitted_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "submission_summary": {
+          "type": "text",
+          "nullable": true
+        },
+        "change_action": {
+          "type": "varchar(50)",
+          "nullable": true
+        },
+        "change_payload": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": {}
+        },
+        "change_summary": {
+          "type": "text",
+          "nullable": true
+        },
+        "reviewed_by_type": {
+          "type": "varchar(10)",
+          "nullable": true
+        },
+        "reviewed_by_id": {
+          "type": "integer",
+          "nullable": true
+        },
+        "review_note": {
+          "type": "text",
+          "nullable": true
+        },
+        "reviewed_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "history": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": []
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
       }
     },
     "notifications": {
       "columns": {
-        "id": { "type": "integer", "primary_key": true, "autoincrement": true, "nullable": false },
-        "user_type": { "type": "varchar(10)", "nullable": false },
-        "user_id": { "type": "integer", "nullable": false },
-        "task_id": { "type": "integer", "nullable": true, "references": "tasks.id", "ondelete": "CASCADE" },
-        "kind": { "type": "varchar(30)", "nullable": false },
-        "message": { "type": "text", "nullable": false },
-        "is_read": { "type": "boolean", "nullable": false, "default": false },
-        "created_at": { "type": "timestamp", "nullable": false, "default": "now" },
-        "read_at": { "type": "timestamp", "nullable": true }
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "user_type": {
+          "type": "varchar(10)",
+          "nullable": false
+        },
+        "user_id": {
+          "type": "integer",
+          "nullable": false
+        },
+        "task_id": {
+          "type": "integer",
+          "nullable": true,
+          "references": "tasks.id",
+          "ondelete": "CASCADE"
+        },
+        "kind": {
+          "type": "varchar(30)",
+          "nullable": false
+        },
+        "message": {
+          "type": "text",
+          "nullable": false
+        },
+        "is_read": {
+          "type": "boolean",
+          "nullable": false,
+          "default": false
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        },
+        "read_at": {
+          "type": "timestamp",
+          "nullable": true
+        }
       }
     }
   },
@@ -162,113 +614,28 @@
       "POST /auth/ceo/login",
       "POST /auth/employee/login"
     ],
-    "major_endpoints": {
-      "POST /branches": "create_branch",
-      "PATCH /branches/{branch_id}": "update_branch",
-      "DELETE /branches/{branch_id}": "delete_branch",
-      "POST /employees": "create_employee",
-      "PATCH /employees/{employee_id}": "update_employee",
-      "DELETE /employees/{employee_id}": "delete_employee"
-    },
-    "roles": {
-      "manager": [
-        "GET /branches",
-        "GET /branches/{branch_id}",
-        "POST /branches",
-        "PATCH /branches/{branch_id}",
-        "DELETE /branches/{branch_id}",
-        "GET /branches/{branch_id}/layout",
-        "GET /floors",
-        "GET /rooms",
-        "GET /rooms/{room_id}/history",
-        "GET /availability",
-        "POST /bookings",
-        "GET /bookings",
-        "GET /bookings/{booking_id}",
-        "DELETE /bookings/{booking_id}",
-        "POST /bookings/extract-aadhaar",
-        "GET /employees",
-        "GET /employees/{employee_id}",
-        "POST /employees",
-        "PATCH /employees/{employee_id}",
-        "DELETE /employees/{employee_id}",
-        "POST /tickets",
-        "GET /tickets",
-        "GET /tickets/{ticket_id}",
-        "GET /customers",
-        "GET /customers/{customer_id}",
-        "POST /customers",
-        "PATCH /customers/{customer_id}",
-        "PATCH /customers/{customer_id}/review",
-        "DELETE /customers/{customer_id}",
-        "GET /stays",
-        "GET /stays/{stay_id}",
-        "POST /stays",
-        "PATCH /stays/{stay_id}",
-        "DELETE /stays/{stay_id}",
-        "POST /stays/{stay_id}/check-in",
-        "POST /stays/{stay_id}/check-out",
-        "GET /tasks",
-        "GET /tasks/{task_id}",
-        "POST /tasks/{task_id}/forward",
-        "POST /tasks/{task_id}/timer",
-        "POST /tasks/{task_id}/submit",
-        "POST /tasks/{task_id}/approve",
-        "POST /tasks/{task_id}/reject",
-        "GET /notifications",
-        "POST /notifications/{notification_id}/read"
-      ],
-      "receptionist": [
-        "GET /branches",
-        "GET /branches/{branch_id}",
-        "PATCH /branches/{branch_id}",
-        "GET /branches/{branch_id}/layout",
-        "GET /floors",
-        "GET /rooms",
-        "GET /rooms/{room_id}/history",
-        "GET /availability",
-        "POST /bookings",
-        "GET /bookings",
-        "GET /bookings/{booking_id}",
-        "POST /bookings/extract-aadhaar",
-        "GET /customers",
-        "GET /customers/{customer_id}",
-        "POST /customers",
-        "PATCH /customers/{customer_id}",
-        "GET /stays",
-        "GET /stays/{stay_id}",
-        "POST /stays",
-        "PATCH /stays/{stay_id}",
-        "POST /stays/{stay_id}/check-in",
-        "POST /stays/{stay_id}/check-out",
-        "GET /tasks",
-        "GET /tasks/{task_id}",
-        "POST /tasks/{task_id}/timer",
-        "POST /tasks/{task_id}/submit",
-        "GET /notifications",
-        "POST /notifications/{notification_id}/read"
-      ],
-      "staff": [
-        "GET /branches",
-        "GET /branches/{branch_id}",
-        "GET /branches/{branch_id}/layout",
-        "GET /floors",
-        "GET /rooms",
-        "GET /rooms/{room_id}/history",
-        "GET /availability",
-        "GET /bookings",
-        "GET /bookings/{booking_id}",
-        "GET /customers",
-        "GET /customers/{customer_id}",
-        "GET /stays",
-        "GET /stays/{stay_id}",
-        "GET /tasks",
-        "GET /tasks/{task_id}",
-        "POST /tasks/{task_id}/timer",
-        "POST /tasks/{task_id}/submit",
-        "GET /notifications",
-        "POST /notifications/{notification_id}/read"
-      ]
-    }
+    "always_allowed": [
+      "GET /auth/me",
+      "GET /tickets",
+      "GET /tickets/{ticket_id}",
+      "GET /notifications",
+      "POST /notifications/{notification_id}/read"
+    ],
+    "ticket_free": [
+      "POST /ceos/register",
+      "POST /auth/ceo/login",
+      "POST /auth/employee/login",
+      "POST /tickets",
+      "POST /tickets/{ticket_id}/accept",
+      "POST /tickets/{ticket_id}/decline",
+      "POST /bookings/extract-aadhaar",
+      "POST /tasks",
+      "POST /tasks/{task_id}/forward",
+      "POST /tasks/{task_id}/timer",
+      "POST /tasks/{task_id}/submit",
+      "POST /tasks/{task_id}/approve",
+      "POST /tasks/{task_id}/reject",
+      "POST /notifications/{notification_id}/read"
+    ]
   }
 }

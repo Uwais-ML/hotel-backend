@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 
@@ -63,7 +63,38 @@ def login_employee(payload: EmployeeLogin) -> dict[str, Any]:
         role=row["role"],
         branch_id=row["branch_id"],
     )
-    return _token_response(token, "employee", row["role"], _clean(row))
+    response = _token_response(token, "employee", row["role"], _clean(row))
+    response["permissions"] = list(row["permissions"] or [])
+    return response
+
+
+@router.get("/permission-options")
+def permission_options(
+    request: Request, user: dict[str, Any] = Depends(require_permission)
+) -> list[dict[str, str]]:
+    """All API endpoints a CEO can tick for an employee."""
+    skip = {
+        ("GET", "/auth/me"),
+        ("GET", "/permission-options"),
+        ("GET", "/health"),
+        ("POST", "/ceos/register"),
+        ("POST", "/auth/ceo/login"),
+        ("POST", "/auth/employee/login"),
+    }
+    options: list[dict[str, str]] = []
+    # The OpenAPI paths list holds every API endpoint with its path values.
+    for path, operations in request.app.openapi().get("paths", {}).items():
+        if path.startswith(("/ui", "/docs", "/redoc", "/openapi")):
+            continue
+        for method in operations:
+            method = method.upper()
+            if method not in ("GET", "POST", "PATCH", "PUT", "DELETE"):
+                continue
+            if (method, path) in skip:
+                continue
+            options.append({"method": method, "path": path, "label": f"{method} {path}"})
+    options.sort(key=lambda item: (item["path"], item["method"]))
+    return options
 
 
 @router.get("/auth/me")

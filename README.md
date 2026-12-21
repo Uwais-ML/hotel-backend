@@ -3,14 +3,18 @@
 A hotel management backend built with FastAPI and PostgreSQL. It has a small
 browser UI served from the same app. It covers:
 
-- CEO, manager, receptionist and staff roles with JWT login
-- Branches, employees, rooms, floors and room layout
+- CEO accounts and employee logins. An employee has a free-text role name and
+  an explicit list of allowed endpoints. There are no hardcoded roles
+- Branches, employees, room categories, floors and a room board
+- Similar room bulk add (for example 3 similar rooms after room 101)
+- Room detail page with today status and searchable guest history
 - Room availability, bookings, customers and stays
 - Check-in and check-out tracking
 - Aadhaar OCR from uploaded cards, letters and screenshots
-- Tickets for changes that need CEO approval
-- A task flow: CEO -> manager -> employee, with timers and approval of
-  proposed changes (salary, branch settings, employee details)
+- Tickets for every create, edit and delete made by an employee. The CEO
+  accepts or declines the ticket, and the change is applied only after accept
+- A task flow: CEO -> employee (who can forward to a colleague), with timers
+  and approval of proposed changes (salary, branch settings, employee details)
 
 ## Quick start
 
@@ -48,9 +52,20 @@ before OCR.
 ## First use
 
 1. Register the CEO on the login page (`POST /ceos/register`).
-2. Log in as CEO, create a branch, then create employees for that branch.
-3. Managers can create branches and employees, but these changes go through a
-   ticket and are applied only after the CEO accepts them.
+2. Log in as CEO, create a branch (with or without a manager login). You can
+   also make the branch manager in the same form. Tick the endpoints the
+   manager can use. Leave all unticked to give no access yet.
+3. On the Rooms page, add room categories (for example Standard, Deluxe,
+   Suite), a floor, then rooms. Set "Similar rooms" to add several rooms with
+   the same details at once.
+4. Employees only get the access the CEO ticks for them. Every create, edit or
+   delete an employee makes returns a ticket (`202`). The change is applied
+   only after the CEO accepts the ticket. The role name is free text and gives
+   no access by itself.
+
+The UI is split into pages: Dashboard, Branches, Rooms, New booking, Bookings,
+Stays, Customers, Employees, Tasks, Tickets and Notifications. Each room also
+has its own page at `#/room/<id>` from the room board.
 
 ## Project layout
 
@@ -67,9 +82,9 @@ backend/
   ocr.py            Aadhaar OCR and field extraction
 db/
   database.py       Connection, schema load, table creation, permissions
-  db.schema.json    Single source of truth for tables and role permissions
+  db.schema.json    Single source of truth for tables and the endpoint policy
 frontend/
-  index.html        Single page UI
+  index.html        App shell: login plus one section per page
   styles.css        Styles
   js/               Feature modules (see below)
 ```
@@ -78,15 +93,17 @@ Frontend modules in `frontend/js/`:
 
 | File | Purpose |
 | --- | --- |
-| `core.js` | Session, API calls, messages, form and table helpers |
+| `core.js` | Session, API calls, messages, form and table helpers, endpoint checks, `applyChange` (asks a reason and handles ticket replies) |
+| `permissions.js` | Endpoint permission picker used by the employee and branch-manager forms |
 | `auth.js` | Login, logout, first screen |
-| `main.js` | App start and refresh of all sections |
-| `branches.js` | Branch list and forms |
+| `main.js` | App start, hash routes (one page at a time), refresh |
+| `dashboard.js` | Summary cards with links to pages |
+| `branches.js` | Branch list and forms (manager can be made with the branch) |
 | `employees.js` | Employee list and forms |
 | `customers.js` | Customer list, review and forms |
 | `stays.js` | Stay list, check-in and check-out |
-| `layout.js` | Floors and rooms editor (CEO only) |
-| `availability.js` | Room availability and new booking with OCR |
+| `layout.js` | Room board, room detail page, categories, floors, similar rooms (editing shown to users with the matching endpoints) |
+| `availability.js` | New booking page: availability board and guests with OCR |
 | `bookings.js` | Booking list |
 | `notifications.js` | Notification list |
 | `tasks.js` | Task list, task panels and approval |

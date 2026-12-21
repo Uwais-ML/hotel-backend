@@ -10,10 +10,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from backend.helpers import _get_ceo, _get_employee, _unauthorized
 from backend.security import decode_access_token
 from db.database import (
+    always_allowed_endpoint,
     endpoint_matches,
     get_connection,
     is_public_endpoint,
-    role_permissions,
 )
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -51,11 +51,9 @@ def get_current_user(
             row = _get_employee(conn, user_id)
             if row is None:
                 raise _unauthorized()
-            perms = (
-                row["permissions"]
-                if row["permissions"] is not None
-                else role_permissions(row["role"])
-            )
+            # Access comes only from the endpoints the CEO gave this employee.
+            # The role is a free name and gives no access by itself.
+            perms = row["permissions"] if isinstance(row["permissions"], list) else []
             return {
                 "id": row["id"],
                 "name": row["name"],
@@ -72,17 +70,19 @@ def get_current_user(
 def require_permission(
     request: Request, user: dict[str, Any] = Depends(get_current_user)
 ) -> dict[str, Any]:
-    """Allow the request only if the user's role/permissions cover this endpoint."""
+    """Allow the request only if the user's endpoint list covers this endpoint."""
     route = request.scope.get("route")
     template = getattr(route, "path", request.url.path)
 
-    if user["role"] == "ceo":
+    if user["user_type"] == "ceo":
         return user
     if is_public_endpoint(request.method, template):
+        return user
+    if always_allowed_endpoint(request.method, template):
         return user
     if not endpoint_matches(user["permissions"], request.method, template):
         raise HTTPException(
             status_code=403,
-            detail=f"Role '{user['role']}' cannot access {request.method} {template}",
+            detail=f"You do not have access to {request.method} {template}",
         )
     return user

@@ -27,7 +27,7 @@ from backend.models import (
 )
 from backend.security import hash_password
 from backend.tables import branches, employees, notifications, tasks
-from db.database import get_connection, role_permissions
+from db.database import endpoint_matches, get_connection
 
 TASK_STATUSES = ("assigned", "in_progress", "submitted", "approved", "rejected")
 TASK_CHANGE_ACTIONS = ("update_salary", "update_employee", "update_branch")
@@ -73,12 +73,21 @@ def _is_task_giver(task: dict[str, Any], user: dict[str, Any]) -> bool:
     return user.get("user_type") == "employee" and task["given_by_id"] == user["id"]
 
 
+def _can_forward_tasks(user: dict[str, Any]) -> bool:
+    """True when the user may forward tasks (given by endpoint permission)."""
+    if _is_ceo(user):
+        return True
+    return endpoint_matches(
+        user.get("permissions") or [], "POST", "/tasks/{task_id}/forward"
+    )
+
+
 def _can_view_task(task: dict[str, Any], user: dict[str, Any]) -> bool:
     if _is_ceo(user):
         return True
     if user.get("branch_id") != task["branch_id"]:
         return False
-    if user.get("role") == "manager":
+    if _can_forward_tasks(user):
         return True
     return _is_task_assignee(task, user) or (
         task["given_by_type"] == "employee" and task["given_by_id"] == user["id"]
@@ -123,9 +132,7 @@ def _task_view_for(conn, task: dict[str, Any], user: dict[str, Any]) -> dict[str
     is_giver = _is_task_giver(data, user)
     data["is_assignee"] = is_assignee
     data["is_giver"] = is_giver
-    data["can_forward"] = (
-        is_assignee and user.get("role") == "manager" and open_status
-    )
+    data["can_forward"] = is_assignee and _can_forward_tasks(user) and open_status
     data["can_set_timer"] = (is_assignee or is_giver) and open_status
     data["can_submit"] = is_assignee and data["status"] in (
         "assigned",
@@ -217,10 +224,6 @@ def _validate_task_change(
             data.pop(key)
     if not data:
         raise HTTPException(status_code=422, detail="No changes given for the employee")
-    if employee["role"] == "ceo" or data.get("role") == "ceo":
-        raise HTTPException(
-            status_code=403, detail="Only a CEO can assign or change the CEO role"
-        )
     if "branch_id" in data and data["branch_id"] != employee["branch_id"]:
         raise HTTPException(
             status_code=400, detail="This task cannot move an employee to another branch"
@@ -232,12 +235,7 @@ def _validate_task_change(
         )
     else:
         giver_permissions = ["*"]
-    if "permissions" in data:
-        requested = data["permissions"] or []
-    elif "role" in data:
-        requested = role_permissions(data["role"])
-    else:
-        requested = None
+    requested = (data["permissions"] or []) if "permissions" in data else None
     if requested is not None and not _is_subset(giver_permissions, requested):
         raise HTTPException(
             status_code=403,
@@ -259,10 +257,8 @@ def _validate_task_change(
         data["email"] = data["email"].strip().lower()
     if "password" in data:
         data["password"] = hash_password(data["password"])
-    if "role" in data and "permissions" not in data:
-        data["permissions"] = role_permissions(data["role"])
     if "permissions" in data and data["permissions"] is None:
-        data["permissions"] = role_permissions(data.get("role") or employee["role"])
+        data["permissions"] = []
     parts = []
     for key, value in data.items():
         if key == "password":

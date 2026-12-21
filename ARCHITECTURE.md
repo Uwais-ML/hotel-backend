@@ -47,7 +47,8 @@ backend/
     employees.py           Employee CRUD (ticket-aware for non-CEO)
     customers.py           Customer CRUD and review
     stays.py               Stay CRUD, check-in, check-out
-    layout.py              Floors and rooms (CEO-only changes)
+    layout.py              Room categories, floors, rooms, bulk rooms, room
+                           detail and searchable room history
     availability.py        Availability per branch and dates
     bookings.py            Bookings and Aadhaar extraction endpoint
     tasks.py               Task create, forward, timer, submit, approve, reject
@@ -61,24 +62,28 @@ backend/
 db/
   database.py              Engine, connection, schema load, table creation,
                            permission lookup from db.schema.json
-  db.schema.json           Tables, columns, foreign keys, role permissions
+  db.schema.json           Tables, columns, foreign keys, endpoint policy
 frontend/
-  index.html               One page with login view and app view
-  styles.css               Styles
+  index.html               App shell: login, sidebar nav and one section per page
+  styles.css               Styles (sidebar CRM layout, room tiles, badges)
   js/
-    core.js                Shared state, API, messages, DOM/form helpers
+    core.js                Shared state, API, messages, DOM/form helpers,
+                           endpoint checks, applyChange for ticket writes
+    permissions.js         Endpoint permission picker
     auth.js                Login tabs, submit, logout, session restore
-    main.js                Boot: refreshAll, refresh handler registration
-    branches.js            Branch card
-    employees.js           Employee card
-    customers.js           Customer card
-    stays.js               Stay card (check-in / check-out)
-    layout.js              Layout card
-    availability.js        Availability search and booking panel
-    bookings.js            Booking list
-    notifications.js       Notification list
-    tasks.js               Task card and action panels
-    tickets.js             Ticket card and review buttons
+    main.js                Boot, hash router (one page at a time), refresh
+    dashboard.js           Summary cards with links to pages
+    branches.js            Branches page
+    employees.js           Employees page
+    customers.js           Customers page (with search)
+    stays.js               Stays page (check-in / check-out)
+    layout.js              Rooms page: room board, room detail page, room
+                           categories, floors, similar room add
+    availability.js        New booking page: availability board and guests
+    bookings.js            Bookings page
+    notifications.js       Notifications page and unread badge
+    tasks.js               Tasks page and action panels
+    tickets.js             Tickets page and CEO review buttons
 ```
 
 Layer rule: a router must not contain business rules that another router also
@@ -94,8 +99,9 @@ only through `db/database.py` and the table objects in `backend/tables.py`.
   objects, and creates missing tables at app startup (`init_db` in the
   FastAPI lifespan).
 - It also exposes `get_connection()` (a transactional context manager) and
-  `role_permissions(role)` which reads the `permissions.roles` section of the
-  same JSON.
+  endpoint-policy helpers that read the `permissions` section of the same
+  JSON: `endpoint_matches`, `is_public_endpoint`, `always_allowed_endpoint`
+  and `ticket_free_endpoint`.
 - `backend/tables.py` builds the metadata once and exports table objects
   (`ceos`, `branches`, `employees`, `tickets`, `floors`, `rooms`, `bookings`,
   `customers`, `stays`, `tasks`, `notifications`).
@@ -103,19 +109,25 @@ only through `db/database.py` and the table objects in `backend/tables.py`.
 ### Tables and relations
 
 - `ceos`: CEO accounts. Login by unique name + password.
-- `branches`: location, optional `manager_id`, normal/deluxe room counts.
-- `employees`: belongs to a branch, optional `manager_id`, role, salary,
-  per-role `permissions` JSON list.
-- `floors` -> `rooms`: both belong to a branch. Rooms store type, facilities,
-  packages, notes.
+- `branches`: location, optional `manager_id`, legacy normal/deluxe room
+  counts.
+- `employees`: belongs to a branch, optional `manager_id`, free-text `role`
+  name (a label only), salary, and a `permissions` JSON list of allowed
+  endpoints (for example `GET /branches`, `POST /employees`).
+- `room_categories`: room category names per branch (for example Standard,
+  Deluxe, Suite). Rooms use the category name as `room_type`.
+- `floors` -> `rooms`: both belong to a branch. Rooms store category
+  (`room_type`), facilities, packages, notes.
 - `bookings`: belongs to a branch, date range, guest count; unique `code`.
 - `customers`: linked to a branch; unique `booking_id`; Aadhaar, phone, email,
   review state.
 - `stays`: the actual stay of a customer; links a customer, branch, optional
   booking and room; check-in/out dates and timestamps; copied room type and
   number.
-- `tickets`: requested by an employee for a branch; action, target, payload,
-  reason, status (`pending`/`accepted`/`declined`), CEO reviewer and note.
+- `tickets`: requested by an employee for a branch; action (`METHOD /path`
+  template, for example `POST /employees`), path values (`path_params`),
+  payload, reason, status (`pending`/`accepted`/`declined`), CEO reviewer and
+  note.
 - `tasks`: title, branch, creator, assignee, giver (`given_by_type` is `ceo`
   or `employee`, plus `given_by_id`), forwarded_by, status, timer fields
   (`timer_minutes`, `timer_set_at`, `due_at`), submission summary, proposed
@@ -141,24 +153,17 @@ only through `db/database.py` and the table objects in `backend/tables.py`.
 
 - `ceo` has all permissions.
 - `public_endpoints` need no token.
-- `roles.<role>` lists the exact `METHOD /path` pairs allowed for managers,
-  receptionists and staff.
+- `always_allowed` endpoints work for every logged-in user: `/auth/me`, the
+  ticket list, own notifications and marking them read.
+- Any other endpoint needs an exact `METHOD /path` entry in the employee's
+  `permissions` list. The CEO ticks these in the employee form.
 - A path template with `{id}` matches the real path.
 - No match means `403`.
 
-Role summary (full list in `db/db.schema.json`):
-
-| Capability | CEO | Manager | Receptionist | Staff |
-| --- | --- | --- | --- | --- |
-| Branch/employee create, update, delete | Direct | Via ticket | Branch update via ticket | No |
-| Floor/room layout changes | Yes | Read only | Read only | Read only |
-| Bookings, customers, stays, check-in/out | Yes | Yes (own branch) | Yes (own branch) | Read only |
-| Aadhaar OCR endpoint | Yes | Yes | Yes | No |
-| Raise tickets | N/A | Yes | No | No |
-| Review tickets | Yes | No | No | No |
-| Give / forward / approve tasks | Give | Forward, approve | - | - |
-| Do task, set timer, submit work | - | Yes | Yes | Yes |
-| Notifications | Yes | Yes | Yes | Yes |
+There are no hardcoded roles. The employee `role` field is a free-text label
+and gives no access. The CEO reads the full endpoint list from
+`GET /permission-options` and ticks entries. An employee who creates or edits
+another employee can only give endpoints that they already have.
 
 ### Branch scoping
 
@@ -167,26 +172,39 @@ any branch; other users only their own `branch_id`. Routers call this check
 for every branch-owned record. List endpoints filter by the user's branch for
 non-CEO users.
 
-## 5. Tickets (non-CEO changes to branches and employees)
+## 5. Tickets (every non-CEO write)
 
 Flow:
 
-1. A manager calls `POST`, `PATCH` or `DELETE` on `/branches` or `/employees`.
-2. The router sees the user is not a CEO. Instead of applying the change, it
-   calls `_raise_ticket` in `services/tickets.py`.
-3. `_validate_ticket_request` checks the payload first, so a bad request fails
-   before a ticket is created.
-4. The ticket is stored with status `pending`, who asked, branch, action,
-   target id, payload and required reason. The response is `202` with the
-   ticket.
-5. The CEO lists pending tickets and calls `accept` or `decline`.
+1. An employee calls any write endpoint (`POST`, `PATCH` or `DELETE`) that is
+   not in `ticket_free` and that their endpoint list allows.
+2. The router opens a connection and calls `_ticket_gate` in
+   `services/tickets.py` before changing anything. A CEO skips the gate and
+   the change runs directly.
+3. `_ticket_gate` calls `_raise_ticket`. `_validate_ticket_request` validates
+   the payload against the endpoint model, checks branch scope, checks floor
+   and room ownership, checks booking rooms and checks that requested employee
+   permissions are a subset of the requester's own. A bad request fails with
+   `4xx` before any ticket exists. A reason (query value `reason`) is
+   required.
+4. The ticket is stored with status `pending`, who asked, branch, action
+   (`METHOD /path` template), path values, payload and reason. The response is
+   `202` with the ticket (passwords are removed from the ticket payload).
+5. The CEO lists pending tickets and calls `accept` or `decline` with a note.
 6. `_review_ticket` in `services/tickets.py`:
    - checks the user is CEO and the ticket is still pending;
-   - on accept, calls `_apply_ticket`, which performs the real create, update
-     or delete with the same rules as a direct CEO action;
-   - on decline, requires a reason;
+   - on accept, calls `_apply_ticket`, which finds the real endpoint function
+     and runs it with a CEO actor and the stored path values and payload, so
+     the same code, checks and side effects run as a direct CEO action; if the
+     endpoint raises, the ticket stays pending and the CEO sees the error;
+   - on decline, stores the note without applying anything;
    - stores reviewer, note and time.
 7. The requester can view only their own tickets; the CEO sees all.
+
+`ticket_free` in the schema lists writes that never raise tickets: login,
+creating tickets, accepting/declining tickets, the task actions, marking a
+notification read and the read-only Aadhaar OCR endpoint. `POST /tasks` stays
+CEO-only.
 
 ## 6. Task workflow
 
@@ -201,14 +219,15 @@ Flow:
   timer (starts the timer and moves `assigned` to `in_progress`), submit work,
   and see the task.
 - **Giver**: the person who assigned the current task to the assignee. For a
-  CEO task the giver is the CEO; after a manager forwards the task, the giver
-  is that manager. The giver can set/change the timer, approve or reject the
-  submission, and gets the completion and change information.
-- **Other viewers**: the CEO can view all tasks. A manager can view all tasks
-  in their own branch. Other employees can view a task only if they are its
-  assignee or its giver.
-- Forwarding is allowed only for the manager who is the current assignee, and
-  only to an employee in the same branch.
+  CEO task the giver is the CEO; after the assignee forwards the task, the
+  giver is that employee. The giver can set/change the timer, approve or
+  reject the submission, and gets the completion and change information.
+- **Other viewers**: the CEO can view all tasks. An employee with the
+  `POST /tasks/{task_id}/forward` endpoint can view and forward branch tasks
+  (the team-lead role, given by permission, not by role name). Other employees
+  can view a task only if they are its assignee or its giver.
+- Forwarding is allowed for the assignee when they have the forward endpoint,
+  and only to an employee in the same branch.
 - Only the assignee can submit; only the giver can approve or reject.
 
 These rules live in `services/tasks.py`: `_is_task_assignee`, `_is_task_giver`,
@@ -216,17 +235,17 @@ These rules live in `services/tasks.py`: `_is_task_assignee`, `_is_task_giver`,
 
 ### Create
 
-`POST /tasks` (CEO): picks a branch and a manager as assignee. Requires the
-manager to belong to that branch. Optional `timer_minutes` sets `due_at`.
-A notification is sent to the manager. History records the creation.
+`POST /tasks` (CEO): picks any employee as assignee. Optional `timer_minutes`
+sets `due_at`. A notification is sent to the assignee. History records the
+creation.
 
 ### Forward
 
-`POST /tasks/{id}/forward` (the manager who is the current assignee): picks an
-employee in the same branch. Optional note and `timer_minutes`. The task's
-assignee becomes that employee and the giver becomes the forwarding manager
-(`given_by_type = "employee"`, `given_by_id = manager id`). History records
-the forward. The employee gets a notification.
+`POST /tasks/{id}/forward` (the assignee, with the forward endpoint): picks a
+colleague in the same branch. Optional note and `timer_minutes`. The task's
+assignee becomes that colleague and the giver becomes the forwarding employee
+(`given_by_type = "employee"`, `given_by_id = forwarder id`). History records
+the forward. The colleague gets a notification.
 
 ### Timer
 
@@ -274,8 +293,10 @@ notifications read.
 
 ## 7. Bookings, stays and rooms
 
-- `layout.py` manages floors and rooms. Read endpoints are open to branch
-  users; create/update/delete require a CEO (`_require_ceo`).
+- `layout.py` manages room categories, floors and rooms. Read endpoints use
+  the ticked endpoint list. Write endpoints check the endpoint list, and a
+  non-CEO write goes through `_ticket_gate`, so it applies only after CEO
+  accept.
 - `services/hotel.py` builds stay, room and booking views and checks room
   conflicts.
 - `availability.py` returns which rooms of a branch are free for a date range,
@@ -311,13 +332,20 @@ plain ES modules, no build step.
 
 ### Module boundaries
 
-- `core.js` owns shared state (`store.user`, `store.employeesCache`), token
-  storage, `api()` and `uploadFile()` calls, `showMessage`/`clearMessage`,
-  form and table helpers (`formValues`, `addOptionalNumber`, `dropEmpty`,
-  `cell`, `actionButton`), status labels and `formatWhen`.
-- `core.js` also exposes `submitChange(method, path, payload, form)` for forms
-  that may raise a ticket. It shows a ticket message when the server returns
-  `202`.
+- `core.js` owns shared state (`store.user` with `permissions`,
+  `store.employeesCache`), token storage, `api()` and `uploadFile()` calls,
+  `showMessage`/`clearMessage`, form and table helpers (`formValues`,
+  `addOptionalNumber`, `dropEmpty`, `cell`, `actionButton`), status labels and
+  `formatWhen`.
+- `core.js` exposes `hasPermission`, `hasAnyPermission` and `canManage` for
+  page visibility based only on the ticked endpoint list. It also exposes
+  `applyChange(method, path, payload)`: for a non-CEO write it asks for a
+  reason, adds it as `?reason=`, calls the API and shows the ticket message
+  when the server returns `202`. `submitChange` is the older form helper that
+  also shows the ticket message.
+- `permissions.js` loads endpoint options for the CEO (`GET
+  /permission-options`) or uses the user's own list for a non-CEO, then builds
+  the checkbox picker used by the employee and branch-manager forms.
 - Other modules call `refreshApp()` after a change instead of importing each
   other. `main.js` registers `refreshAll` as the refresh handler.
 - `main.js` registers `logout` as the handler for `401` responses, then calls
@@ -331,27 +359,30 @@ plain ES modules, no build step.
 
 `refreshAll()` in `main.js`:
 
-1. Loads branches.
-2. Shows the Employees and Tickets cards only for CEO or manager.
-3. Loads employees for those roles, and calls `populateManagerSelect()` in
-   `tasks.js` so the CEO task form has managers.
-4. Loads layout, availability, bookings, stays, customers, tasks and
-   notifications in parallel, plus tickets for CEO or manager.
+1. Applies page visibility: a sidebar page is shown only when the CEO or the
+   endpoint list allows one of its read endpoints. Dashboard, Tickets and
+   Notifications are always shown.
+2. Loads branches when the user has `GET /branches`.
+3. Loads employees when the user has an employee endpoint, and calls
+   `populateManagerSelect()` in `tasks.js` so the CEO task form has employees.
+4. Loads notifications, then routes to and loads the current page.
 
 ### Display rules
 
-- Only CEOs see the task creation box and layout editing controls.
-- Staff and receptionists do not see the Employees or Tickets cards.
+- Only CEOs see the task creation box.
+- The layout editing card appears when the user has a layout write endpoint.
+  Room edit/delete buttons in the room page follow the same check.
 - Task action buttons appear based on server flags in each task view
   (`can_forward`, `can_set_timer`, `can_submit`, `can_review`).
+- A user without access to a page is sent back to `#/dashboard`.
 
 ## 10. Error handling
 
 - Routers raise `HTTPException` with a status code and a short `detail`.
 - Validation errors return `422` with a list of messages; the frontend joins
   them into one message.
-- Permission failures return `401` (not logged in / bad token) or `403` (role
-  or branch not allowed).
+- Permission failures return `401` (not logged in / bad token) or `403`
+  (endpoint not in the user's list, or another branch).
 - The ticket path returns `202` so the UI can tell "ticket raised" apart from
   "change saved".
 

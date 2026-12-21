@@ -101,7 +101,7 @@ def _token_response(token: str, user_type: str, role: str, user: dict[str, Any])
 
 
 def _is_ceo(user: dict[str, Any]) -> bool:
-    return user.get("user_type") == "ceo" or user.get("role") == "ceo"
+    return user.get("user_type") == "ceo"
 
 
 def _require_branch_access(user: dict[str, Any], branch_id: int) -> None:

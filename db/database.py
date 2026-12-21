@@ -135,13 +135,6 @@ def get_connection() -> Iterator[Connection]:
 # ---------------------------------------------------------------------------
 
 
-def role_permissions(role: str) -> list[str]:
-    permissions = load_schema()["permissions"]
-    if role == "ceo" and permissions.get("ceo") == "all":
-        return ["*"]
-    return list(permissions.get("roles", {}).get(role, []))
-
-
 def _endpoint_regex(template: str) -> re.Pattern[str]:
     parts = re.split(r"(\{[^/]+\})", template)
     pattern = "".join(
@@ -169,14 +162,15 @@ def is_public_endpoint(method: str, path: str) -> bool:
     return endpoint_matches(load_schema()["permissions"]["public_endpoints"], method, path)
 
 
-def major_endpoint_action(method: str, path: str) -> str | None:
-    """Return the ticket action if METHOD path requires CEO approval, else None."""
-    majors = load_schema()["permissions"].get("major_endpoints", {})
-    method = method.upper()
-    for entry, action in majors.items():
-        entry_method, _, entry_path = entry.partition(" ")
-        if entry_method.upper() != method:
-            continue
-        if entry_path == path or _endpoint_regex(entry_path).match(path):
-            return action
-    return None
+def always_allowed_endpoint(method: str, path: str) -> bool:
+    """Endpoints any logged-in user needs: own tickets and notifications."""
+    return endpoint_matches(
+        load_schema()["permissions"].get("always_allowed", []), method, path
+    )
+
+
+def ticket_free_endpoint(method: str, path: str) -> bool:
+    """Writes that do not need a ticket: login, tickets, task flow, notifications."""
+    return endpoint_matches(
+        load_schema()["permissions"].get("ticket_free", []), method, path
+    )

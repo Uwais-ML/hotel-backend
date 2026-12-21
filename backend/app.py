@@ -12,6 +12,10 @@ for _path in (str(PROJECT_ROOT), str(BACKEND_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from dotenv import load_dotenv
+
+load_dotenv(PROJECT_ROOT / ".env")
+
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles

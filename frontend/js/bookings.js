@@ -1,4 +1,4 @@
-import { actionButton, cell, showMessage, submitChange, statusBadge, $, api } from "./core.js";
+import { actionButton, applyChange, cell, showMessage, statusBadge, refreshApp, $, api } from "./core.js";
 
 export async function loadBookings() {
   const container = $("bookings-list");
@@ -42,5 +42,12 @@ export async function loadBookings() {
 
 async function deleteBooking(booking) {
   if (!window.confirm("Delete booking " + booking.code + "? Its room stays are removed too. Guest records stay in Customers.")) return;
-  await submitChange("DELETE", "/bookings/" + booking.id, undefined, null);
+  try {
+    const res = await applyChange("DELETE", "/bookings/" + booking.id);
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) showMessage("Booking deleted.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 }

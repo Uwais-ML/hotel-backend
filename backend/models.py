@@ -24,9 +24,19 @@ class EmployeeLogin(BaseModel):
     password: str
 
 
+class BranchManagerCreate(BaseModel):
+    """Optional manager login made together with a new branch."""
+
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=4, max_length=72)
+    permissions: list[str] | None = None
+
+
 class BranchCreate(BaseModel):
     location: str = Field(min_length=1, max_length=255)
     manager_id: int | None = None
+    manager: BranchManagerCreate | None = None
     normal_rooms_available: int = Field(default=0, ge=0)
     deluxe_rooms_available: int = Field(default=0, ge=0)
     reason: str | None = Field(default=None, max_length=2000)
@@ -65,14 +75,9 @@ class EmployeeUpdate(BaseModel):
 
 
 class TicketCreate(BaseModel):
-    action: Literal[
-        "create_branch",
-        "update_branch",
-        "delete_branch",
-        "create_employee",
-        "update_employee",
-        "delete_employee",
-    ]
+    """Manual ticket: action is an endpoint like "POST /employees"."""
+
+    action: str = Field(min_length=1, max_length=80)
     target_id: int | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     reason: str = Field(min_length=1, max_length=2000)
@@ -194,6 +199,32 @@ def _clean_tags(values: list[str] | None) -> list[str]:
     return out
 
 
+class RoomCategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name", "description")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class RoomCategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name", "description")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 class FloorCreate(BaseModel):
     branch_id: int
     floor_number: int = Field(ge=-5, le=200)
@@ -248,6 +279,12 @@ class RoomCreate(BaseModel):
         if value is None:
             return None
         return value.strip() or None
+
+
+class RoomBulkCreate(RoomCreate):
+    """Create several similar rooms in one step. Numbers count up from room_number."""
+
+    count: int = Field(default=1, ge=1, le=100)
 
 
 class RoomUpdate(BaseModel):

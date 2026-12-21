@@ -1,11 +1,13 @@
-"""Stay endpoints, including check-in and check-out."""
+"""Stay endpoints, including check-in and check-out. Non-CEO writes go through tickets."""
 
 from __future__ import annotations
 
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from sqlalchemy import delete, func, insert, update
 
 from backend.deps import require_permission
@@ -25,6 +27,7 @@ from backend.services.hotel import (
     _stay_query,
     _stay_view,
 )
+from backend.services.tickets import _clean_ticket, _ticket_gate
 from backend.tables import stays
 from db.database import get_connection
 
@@ -33,10 +36,16 @@ router = APIRouter()
 
 @router.post("/stays", status_code=201)
 def create_stay(
-    payload: StayCreate, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    request: Request,
+    payload: StayCreate,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     data = payload.model_dump()
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, payload.model_dump(mode="json"), reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         customer = _get_customer(conn, data["customer_id"])
         if customer is None:
             raise HTTPException(status_code=404, detail="Customer not found")
@@ -99,11 +108,18 @@ def get_stay(
 @router.patch("/stays/{stay_id}")
 def update_stay(
     stay_id: int,
+    request: Request,
     payload: StayUpdate,
     user: dict[str, Any] = Depends(require_permission),
-) -> dict[str, Any]:
+    reason: str | None = None,
+) -> Any:
     values = payload.model_dump(exclude_unset=True)
     with get_connection() as conn:
+        ticket = _ticket_gate(
+            conn, request, user, payload.model_dump(exclude_unset=True, mode="json"), reason
+        )
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_stay(conn, stay_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Stay not found")
@@ -139,9 +155,15 @@ def update_stay(
 
 @router.delete("/stays/{stay_id}")
 def delete_stay(
-    stay_id: int, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    stay_id: int,
+    request: Request,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, {}, reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_stay(conn, stay_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Stay not found")
@@ -154,10 +176,16 @@ def delete_stay(
 
 @router.post("/stays/{stay_id}/check-in")
 def check_in_stay(
-    stay_id: int, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    stay_id: int,
+    request: Request,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     today = date.today()
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, {}, reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_stay(conn, stay_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Stay not found")
@@ -185,9 +213,15 @@ def check_in_stay(
 
 @router.post("/stays/{stay_id}/check-out")
 def check_out_stay(
-    stay_id: int, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    stay_id: int,
+    request: Request,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, {}, reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_stay(conn, stay_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Stay not found")

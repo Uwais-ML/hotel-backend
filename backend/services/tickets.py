@@ -1,16 +1,28 @@
-"""Tickets: managers raise them, any CEO can accept or decline."""
+"""Tickets: every non-CEO write goes through a ticket for CEO approval.
+
+A ticket stores the HTTP method and endpoint path (for example
+"POST /employees") plus the checked payload and path values. When a CEO
+accepts the ticket, the real endpoint function runs with a CEO actor, so
+all normal checks and side effects of that endpoint still apply.
+"""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from backend.helpers import (
+    _get_booking,
     _get_branch,
+    _get_customer,
     _get_employee,
+    _get_floor,
+    _get_room,
+    _get_stay,
     _is_ceo,
     _is_subset,
     _one,
@@ -18,62 +30,92 @@ from backend.helpers import (
     _validate_model,
 )
 from backend.models import (
+    BookingCreate,
     BranchCreate,
     BranchUpdate,
+    CustomerCreate,
+    CustomerReview,
+    CustomerUpdate,
     EmployeeCreate,
     EmployeeUpdate,
+    FloorCreate,
+    FloorUpdate,
+    RoomBulkCreate,
+    RoomCategoryCreate,
+    RoomCategoryUpdate,
+    RoomCreate,
+    RoomUpdate,
+    StayCreate,
+    StayUpdate,
     TicketReview,
 )
-from backend.security import hash_password
-from backend.tables import branches, employees, tickets
-from db.database import (
-    endpoint_matches,
-    get_connection,
-    major_endpoint_action,
-    role_permissions,
-)
-
-
-# ---------------------------------------------------------------------------
-# Tickets: managers raise them, any CEO can accept or decline
-# ---------------------------------------------------------------------------
+from backend.tables import room_categories, tickets
+from db.database import get_connection, ticket_free_endpoint
 
 TICKET_STATUSES = ("pending", "accepted", "declined")
-TICKET_ACTIONS = (
-    "create_branch",
-    "update_branch",
-    "delete_branch",
-    "create_employee",
-    "update_employee",
-    "delete_employee",
-)
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 
 
-def _ticket_gate(
-    conn,
-    request: Request,
-    user: dict[str, Any],
-    target_id: int | None,
-    raw_payload: dict[str, Any] | None,
-    reason: str | None,
-) -> dict[str, Any] | None:
-    """Central check for major endpoints listed in db.schema.json.
+def _endpoint_table():
+    """Map (method, path template) to (handler, request model)."""
+    from backend.routers import bookings as bookings_router
+    from backend.routers import branches as branches_router
+    from backend.routers import customers as customers_router
+    from backend.routers import employees as employees_router
+    from backend.routers import layout as layout_router
+    from backend.routers import stays as stays_router
 
-    1. A CEO acts directly.
-    2. Only an endpoint listed under major_endpoints needs CEO approval.
-    3. The caller must hold permission for that endpoint (given by a CEO).
-    4. Only then the branch is checked and a pending ticket is raised.
-    """
-    if _is_ceo(user):
-        return None
-    route = request.scope.get("route")
-    template = getattr(route, "path", request.url.path)
-    action = major_endpoint_action(request.method, template)
-    if action is None:
-        return None
-    if not endpoint_matches(user["permissions"], request.method, template):
-        return None
-    return _raise_ticket(conn, user, action, target_id, raw_payload, reason)
+    return {
+        ("POST", "/branches"): (branches_router.create_branch, BranchCreate),
+        ("PATCH", "/branches/{branch_id}"): (branches_router.update_branch, BranchUpdate),
+        ("DELETE", "/branches/{branch_id}"): (branches_router.delete_branch, None),
+        ("POST", "/employees"): (employees_router.create_employee, EmployeeCreate),
+        ("PATCH", "/employees/{employee_id}"): (
+            employees_router.update_employee,
+            EmployeeUpdate,
+        ),
+        ("DELETE", "/employees/{employee_id}"): (employees_router.delete_employee, None),
+        ("POST", "/branches/{branch_id}/room-categories"): (
+            layout_router.create_room_category,
+            RoomCategoryCreate,
+        ),
+        ("PATCH", "/room-categories/{category_id}"): (
+            layout_router.update_room_category,
+            RoomCategoryUpdate,
+        ),
+        ("DELETE", "/room-categories/{category_id}"): (
+            layout_router.delete_room_category,
+            None,
+        ),
+        ("POST", "/floors"): (layout_router.create_floor, FloorCreate),
+        ("PATCH", "/floors/{floor_id}"): (layout_router.update_floor, FloorUpdate),
+        ("DELETE", "/floors/{floor_id}"): (layout_router.delete_floor, None),
+        ("POST", "/rooms"): (layout_router.create_room, RoomCreate),
+        ("POST", "/rooms/bulk"): (layout_router.create_rooms_bulk, RoomBulkCreate),
+        ("PATCH", "/rooms/{room_id}"): (layout_router.update_room, RoomUpdate),
+        ("DELETE", "/rooms/{room_id}"): (layout_router.delete_room, None),
+        ("POST", "/customers"): (customers_router.create_customer, CustomerCreate),
+        ("PATCH", "/customers/{customer_id}"): (
+            customers_router.update_customer,
+            CustomerUpdate,
+        ),
+        ("PATCH", "/customers/{customer_id}/review"): (
+            customers_router.review_customer,
+            CustomerReview,
+        ),
+        ("DELETE", "/customers/{customer_id}"): (
+            customers_router.delete_customer,
+            None,
+        ),
+        ("POST", "/stays"): (stays_router.create_stay, StayCreate),
+        ("PATCH", "/stays/{stay_id}"): (stays_router.update_stay, StayUpdate),
+        ("DELETE", "/stays/{stay_id}"): (stays_router.delete_stay, None),
+        ("POST", "/stays/{stay_id}/check-in"): (stays_router.check_in_stay, None),
+        ("POST", "/stays/{stay_id}/check-out"): (stays_router.check_out_stay, None),
+        ("POST", "/bookings"): (bookings_router.create_booking, BookingCreate),
+        ("DELETE", "/bookings/{booking_id}"): (bookings_router.delete_booking, None),
+    }
+
 
 def _get_ticket(conn, ticket_id: int) -> dict[str, Any] | None:
     return _one(conn.execute(select(tickets).where(tickets.c.id == ticket_id)))
@@ -86,170 +128,143 @@ def _clean_ticket(row: dict[str, Any]) -> dict[str, Any]:
         payload = dict(payload)
         payload.pop("password", None)
         data["payload"] = payload
+    if isinstance(payload, dict) and isinstance(payload.get("manager"), dict):
+        manager = dict(payload["manager"])
+        manager.pop("password", None)
+        payload = dict(payload)
+        payload["manager"] = manager
+        data["payload"] = payload
     return data
+
+
+def _branch_of_resource(conn, template: str, path_params: dict[str, Any]) -> int | None:
+    """Branch id of the record named in the path, or None when not found."""
+    if "branch_id" in path_params:
+        return int(path_params["branch_id"])
+    lookups = {
+        "employee_id": _get_employee,
+        "floor_id": _get_floor,
+        "room_id": _get_room,
+        "customer_id": _get_customer,
+        "stay_id": _get_stay,
+        "booking_id": _get_booking,
+    }
+    for key, getter in lookups.items():
+        if key in path_params:
+            row = getter(conn, int(path_params[key]))
+            return row["branch_id"] if row else None
+    if "category_id" in path_params:
+        row = _one(
+            conn.execute(
+                select(room_categories).where(
+                    room_categories.c.id == int(path_params["category_id"])
+                )
+            )
+        )
+        return row["branch_id"] if row else None
+    return None
 
 
 def _validate_ticket_request(
     conn,
     user: dict[str, Any],
     action: str,
-    target_id: int | None,
+    path_params: dict[str, Any],
     raw_payload: dict[str, Any] | None,
-) -> tuple[int | None, dict[str, Any]]:
-    """Validate the manager's request and return (target_id, stored payload)."""
-    if action not in TICKET_ACTIONS:
+) -> dict[str, Any]:
+    """Check a non-CEO write request and return the payload stored in the ticket."""
+    method, _, path_template = action.partition(" ")
+    table = _endpoint_table()
+    if (method, path_template) not in table:
         raise HTTPException(status_code=400, detail=f"Unsupported ticket action: {action}")
+    _, model = table[(method, path_template)]
     raw = dict(raw_payload or {})
     raw.pop("reason", None)
     branch_id = user["branch_id"]
 
-    if action == "create_branch":
-        model = _validate_model(BranchCreate, raw)
-        data = model.model_dump()
-        data.pop("reason", None)
-        if data.get("manager_id") is not None:
-            manager = _get_employee(conn, data["manager_id"])
-            if manager is None:
-                raise HTTPException(status_code=404, detail="Manager employee not found")
-            if manager["branch_id"] != branch_id:
-                raise HTTPException(
-                    status_code=403, detail="Manager must be an employee of your branch"
-                )
-        return None, data
+    data: dict[str, Any] = {}
+    if model is not None:
+        validated = _validate_model(model, raw)
+        if method == "PATCH":
+            data = validated.model_dump(exclude_unset=True, mode="json")
+        else:
+            data = validated.model_dump(mode="json")
+    data.pop("reason", None)
 
-    if action in ("update_branch", "delete_branch"):
-        if target_id is None:
-            raise HTTPException(status_code=400, detail="target_id (branch id) is required")
-        if target_id != branch_id:
+    # Payload branch_id must be the user's own branch.
+    if "branch_id" in data:
+        if data["branch_id"] is None:
+            if path_template in ("/customers", "/stays"):
+                data["branch_id"] = branch_id
+        elif data["branch_id"] != branch_id:
             raise HTTPException(
-                status_code=403, detail="You can only raise tickets for your own branch"
+                status_code=403,
+                detail="You can only make changes in your own branch",
             )
-        if _get_branch(conn, target_id) is None:
-            raise HTTPException(status_code=404, detail="Branch not found")
-        if action == "delete_branch":
-            return target_id, {}
-        model = _validate_model(BranchUpdate, raw)
-        data = model.model_dump(exclude_unset=True)
-        data.pop("reason", None)
-        if not data:
-            raise HTTPException(status_code=400, detail="No changes given for the branch")
-        if data.get("manager_id") is not None:
-            manager = _get_employee(conn, data["manager_id"])
-            if manager is None:
-                raise HTTPException(status_code=404, detail="Manager employee not found")
-            if manager["branch_id"] != branch_id:
-                raise HTTPException(
-                    status_code=403, detail="Manager must be an employee of your branch"
-                )
-        return target_id, data
 
-    if action == "create_employee":
-        model = _validate_model(EmployeeCreate, raw)
-        data = model.model_dump()
-        data.pop("reason", None)
-        if data["branch_id"] != branch_id:
+    # The record in the path must belong to the user's branch.
+    if path_params:
+        target_branch = _branch_of_resource(conn, path_template, path_params)
+        if target_branch is None:
+            raise HTTPException(status_code=404, detail="The record in this request was not found")
+        if target_branch != branch_id:
             raise HTTPException(
-                status_code=403, detail="You can only add employees to your own branch"
+                status_code=403, detail="You can only make changes in your own branch"
             )
-        if data["role"] == "ceo":
-            raise HTTPException(status_code=403, detail="Only a CEO can assign the CEO role")
-        requested = (
-            data["permissions"]
-            if data["permissions"] is not None
-            else role_permissions(data["role"])
-        )
+
+    # A room's floor must belong to the user's branch.
+    if data.get("floor_id") is not None:
+        floor = _get_floor(conn, int(data["floor_id"]))
+        if floor is None:
+            raise HTTPException(status_code=404, detail="Floor not found")
+        if floor["branch_id"] != branch_id:
+            raise HTTPException(
+                status_code=403, detail="You can only make changes in your own branch"
+            )
+
+    # Nested branch manager login made with a new branch.
+    manager = data.get("manager")
+    if isinstance(manager, dict):
+        requested = manager.get("permissions") or []
         if not _is_subset(user["permissions"], requested):
             raise HTTPException(
                 status_code=403, detail="You cannot grant permissions you do not have"
             )
-        branch = _get_branch(conn, branch_id)
-        if branch is None:
-            raise HTTPException(status_code=404, detail="Branch not found")
-        if "manager_id" not in model.model_fields_set:
-            data["manager_id"] = branch["manager_id"]
-        if data["manager_id"] is not None:
-            manager = _get_employee(conn, data["manager_id"])
-            if manager is None:
-                raise HTTPException(status_code=404, detail="Manager employee not found")
-            if manager["branch_id"] != branch_id:
-                raise HTTPException(
-                    status_code=403, detail="Manager must be an employee of your branch"
-                )
-        if data["permissions"] is None:
-            data["permissions"] = role_permissions(data["role"])
-        data["email"] = data["email"].strip().lower()
-        data["password"] = hash_password(data["password"])
-        return None, data
 
-    if action == "update_employee":
-        if target_id is None:
-            raise HTTPException(status_code=400, detail="target_id (employee id) is required")
-        current = _get_employee(conn, target_id)
-        if current is None:
-            raise HTTPException(status_code=404, detail="Employee not found")
-        if current["branch_id"] != branch_id:
+    if method == "POST" and path_template == "/stays":
+        customer = _get_customer(conn, int(data.get("customer_id", 0)))
+        if customer is None:
+            raise HTTPException(status_code=404, detail="Customer not found")
+        if customer["branch_id"] != branch_id:
             raise HTTPException(
-                status_code=403,
-                detail="You can only raise tickets for employees in your own branch",
+                status_code=403, detail="You can only make changes in your own branch"
             )
-        model = _validate_model(EmployeeUpdate, raw)
-        data = model.model_dump(exclude_unset=True)
-        data.pop("reason", None)
-        if not data:
-            raise HTTPException(status_code=400, detail="No changes given for the employee")
-        if current["role"] == "ceo" or data.get("role") == "ceo":
-            raise HTTPException(
-                status_code=403, detail="Only a CEO can assign or change the CEO role"
-            )
-        if "branch_id" in data and data["branch_id"] != branch_id:
-            raise HTTPException(
-                status_code=403, detail="You can only keep employees in your own branch"
-            )
-        if "permissions" in data:
-            requested = data["permissions"] or []
-        elif "role" in data:
-            requested = role_permissions(data["role"])
-        else:
-            requested = None
-        if requested is not None and not _is_subset(user["permissions"], requested):
-            raise HTTPException(
-                status_code=403, detail="You cannot grant permissions you do not have"
-            )
-        if data.get("manager_id") is not None:
-            if data["manager_id"] == target_id:
-                raise HTTPException(status_code=400, detail="An employee cannot be their own manager")
-            manager = _get_employee(conn, data["manager_id"])
-            if manager is None:
-                raise HTTPException(status_code=404, detail="Manager employee not found")
-            if manager["branch_id"] != branch_id:
-                raise HTTPException(
-                    status_code=403, detail="Manager must be an employee of your branch"
-                )
-        if "email" in data:
-            data["email"] = data["email"].strip().lower()
-        if "password" in data:
-            data["password"] = hash_password(data["password"])
-        if "role" in data and "permissions" not in data:
-            data["permissions"] = role_permissions(data["role"])
-        for key in ("name", "email", "role", "salary", "password", "branch_id"):
-            if key in data and data[key] is None:
-                data.pop(key)
-        if "permissions" in data and data["permissions"] is None:
-            data["permissions"] = role_permissions(data.get("role") or current["role"])
-        return target_id, data
+        data["branch_id"] = branch_id
 
-    if target_id is None:
-        raise HTTPException(status_code=400, detail="target_id (employee id) is required")
-    current = _get_employee(conn, target_id)
-    if current is None:
-        raise HTTPException(status_code=404, detail="Employee not found")
-    if current["branch_id"] != branch_id:
-        raise HTTPException(
-            status_code=403, detail="You can only raise tickets for employees in your own branch"
-        )
-    if current["role"] == "ceo":
-        raise HTTPException(status_code=403, detail="Only a CEO can delete a CEO account")
-    return target_id, {}
+    if method == "POST" and path_template == "/bookings":
+        room_ids = data.get("room_ids") or []
+        for room_id in room_ids:
+            room = _get_room(conn, int(room_id))
+            if room is None:
+                raise HTTPException(status_code=404, detail="One or more rooms were not found")
+            if room["branch_id"] != branch_id:
+                raise HTTPException(
+                    status_code=403, detail="You can only book rooms in your own branch"
+                )
+
+    # Employees: only grant access the requester already has.
+    if (method, path_template) in (
+        ("POST", "/employees"),
+        ("PATCH", "/employees/{employee_id}"),
+    ):
+        if "permissions" in data and data["permissions"] is not None:
+            if not _is_subset(user["permissions"], data["permissions"]):
+                raise HTTPException(
+                    status_code=403, detail="You cannot grant permissions you do not have"
+                )
+        elif method == "POST" or data.get("permissions") is None:
+            data["permissions"] = []
+    return data
 
 
 def _raise_ticket(
@@ -259,12 +274,24 @@ def _raise_ticket(
     target_id: int | None,
     raw_payload: dict[str, Any] | None,
     reason: str | None,
+    path_params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if _is_ceo(user):
         raise HTTPException(status_code=400, detail="CEOs approve tickets and do not raise them")
     if not reason or not reason.strip():
         raise HTTPException(status_code=400, detail="A reason is required to raise a ticket")
-    target_id, data = _validate_ticket_request(conn, user, action, target_id, raw_payload)
+    method, _, template = action.partition(" ")
+    action = f"{method.upper()} {template}".strip()
+    params = dict(path_params or {})
+    if not params and target_id is not None:
+        names = re.findall(r"\{([^/}]+)\}", template)
+        if names:
+            params = {names[0]: target_id}
+    data = _validate_ticket_request(conn, user, action, params, raw_payload)
+    stored_target = None
+    for value in params.values():
+        stored_target = int(value)
+        break
     row = _one(
         conn.execute(
             insert(tickets)
@@ -272,7 +299,8 @@ def _raise_ticket(
                 requested_by=user["id"],
                 branch_id=user["branch_id"],
                 action=action,
-                target_id=target_id,
+                target_id=stored_target,
+                path_params=params,
                 payload=data,
                 reason=reason.strip(),
                 status="pending",
@@ -283,67 +311,79 @@ def _raise_ticket(
     return row
 
 
-def _apply_ticket(conn, ticket: dict[str, Any]) -> None:
-    """Apply only the action and payload stored in this ticket."""
-    action = ticket["action"]
-    target_id = ticket["target_id"]
-    branch_id = ticket["branch_id"]
-    payload = dict(ticket["payload"] or {})
-    payload.pop("reason", None)
+def _ceo_actor(ticket: dict[str, Any], reviewer: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "id": (reviewer or {}).get("id") or ticket.get("reviewed_by") or 0,
+        "name": (reviewer or {}).get("name") or "CEO",
+        "role": "ceo",
+        "user_type": "ceo",
+        "branch_id": None,
+        "permissions": ["*"],
+    }
 
+
+def _apply_ticket(ticket: dict[str, Any], reviewer: dict[str, Any] | None = None) -> None:
+    """Run the real endpoint as a CEO so the approved change is applied."""
+    action = ticket["action"]
+    method, _, template = action.partition(" ")
+    table = _endpoint_table()
+    if (method, template) not in table:
+        raise HTTPException(status_code=409, detail=f"Unsupported ticket action: {action}")
+    handler, model = table[(method, template)]
+    kwargs: dict[str, Any] = {}
+    for key, value in (ticket.get("path_params") or {}).items():
+        kwargs[key] = int(value)
+    if model is not None:
+        payload = dict(ticket.get("payload") or {})
+        payload.pop("reason", None)
+        kwargs["payload"] = _validate_model(model, payload)
+    kwargs["request"] = None
+    kwargs["reason"] = None
+    kwargs["user"] = _ceo_actor(ticket, reviewer)
     try:
-        if action == "create_branch":
-            conn.execute(insert(branches).values(**payload))
-        elif action == "update_branch":
-            if target_id != branch_id:
-                raise HTTPException(status_code=409, detail="Ticket branch does not match")
-            row = _one(
-                conn.execute(
-                    update(branches)
-                    .where(branches.c.id == target_id)
-                    .values(**payload)
-                    .returning(branches.c.id)
-                )
-            )
-            if row is None:
-                raise HTTPException(status_code=409, detail="Branch no longer exists")
-        elif action == "delete_branch":
-            if target_id != branch_id:
-                raise HTTPException(status_code=409, detail="Ticket branch does not match")
-            row = _one(
-                conn.execute(
-                    delete(branches).where(branches.c.id == target_id).returning(branches.c.id)
-                )
-            )
-            if row is None:
-                raise HTTPException(status_code=409, detail="Branch no longer exists")
-        elif action == "create_employee":
-            if payload.get("branch_id") != branch_id:
-                raise HTTPException(status_code=409, detail="Ticket branch does not match")
-            conn.execute(insert(employees).values(**payload))
-        elif action == "update_employee":
-            current = _get_employee(conn, target_id)
-            if current is None:
-                raise HTTPException(status_code=409, detail="Employee no longer exists")
-            if current["branch_id"] != branch_id:
-                raise HTTPException(status_code=409, detail="Employee is no longer in this branch")
-            if "branch_id" in payload and payload["branch_id"] != branch_id:
-                raise HTTPException(status_code=409, detail="Ticket branch does not match")
-            conn.execute(update(employees).where(employees.c.id == target_id).values(**payload))
-        elif action == "delete_employee":
-            current = _get_employee(conn, target_id)
-            if current is None:
-                raise HTTPException(status_code=409, detail="Employee no longer exists")
-            if current["branch_id"] != branch_id:
-                raise HTTPException(status_code=409, detail="Employee is no longer in this branch")
-            conn.execute(delete(employees).where(employees.c.id == target_id))
-        else:
-            raise HTTPException(status_code=409, detail=f"Unsupported ticket action: {action}")
+        handler(**kwargs)
+    except HTTPException as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Ticket could not be applied: {exc.detail}"
+        )
     except IntegrityError:
         raise HTTPException(
             status_code=409,
             detail="Ticket could not be applied: the data conflicts with current records",
         )
+
+
+def _ticket_gate(
+    conn,
+    request: Request,
+    user: dict[str, Any],
+    raw_payload: dict[str, Any] | None,
+    reason: str | None,
+) -> dict[str, Any] | None:
+    """Raise a ticket for a non-CEO write, or return None when the change can run now.
+
+    1. A CEO acts directly.
+    2. Reads (GET) never need a ticket.
+    3. Endpoints listed in ticket_free (tickets, task flow, notifications) run directly.
+    4. Any other write needs a pending ticket with a reason.
+    """
+    if _is_ceo(user):
+        return None
+    method = request.method.upper()
+    if method not in WRITE_METHODS:
+        return None
+    route = request.scope.get("route")
+    template = getattr(route, "path", request.url.path)
+    if ticket_free_endpoint(method, template):
+        return None
+    action = f"{method} {template}"
+    if (method, template) not in _endpoint_table():
+        return None
+    params = {
+        key: int(value) if str(value).lstrip("-").isdigit() else value
+        for key, value in request.path_params.items()
+    }
+    return _raise_ticket(conn, user, action, None, raw_payload, reason, params)
 
 
 def _review_ticket(
@@ -360,8 +400,9 @@ def _review_ticket(
             raise HTTPException(status_code=404, detail="Ticket not found")
         if ticket["status"] != "pending":
             raise HTTPException(status_code=409, detail=f"Ticket was already {ticket['status']}")
-        if accept:
-            _apply_ticket(conn, ticket)
+    if accept:
+        _apply_ticket(ticket, user)
+    with get_connection() as conn:
         row = _one(
             conn.execute(
                 update(tickets)

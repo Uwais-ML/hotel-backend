@@ -5,26 +5,57 @@ does not list implementation details; see `ARCHITECTURE.md` for those.
 
 ## 1. Branch scoping
 
-Decision: managers and receptionists can only touch data in their own branch.
+Decision: non-CEO employees can only touch data in their own branch.
 
 Effect:
 - A non-CEO user sees only branches, employees, rooms, bookings, customers,
   stays, tasks and notifications of their own branch.
 - Access to another branch is refused by the backend, not only hidden in the UI.
 
-## 2. Changes to major data go through tickets
+## 2. No hardcoded roles. Access is ticked per endpoint
 
-Decision: non-CEO changes to major endpoints (branches and employees) must go
-through a ticket. A CEO accepts or declines the ticket. A reason is required.
+Decision:
+
+> When the CEO creates a branch, he can create a manager, or he can create an
+> employee and can name that employee and give the employee access by clicking
+> on the endpoints that are available. The role name is only a name. There are
+> no hardcoded roles like manager or receptionist.
 
 Effect:
-- Manager create/update/delete on branches and employees, and receptionist
-  branch updates, return `202` with a pending ticket instead of applying the
-  change.
-- The change is applied only when the CEO accepts. A decline needs a reason.
-- Layout changes (floors and rooms) are CEO-only and do not use tickets.
+- The employee `role` field is free text. It gives no access by itself.
+- An employee's access is the list of endpoints the CEO ticked, for example
+  `GET /branches` or `POST /employees`. All checks use this list.
+- The CEO can see the full endpoint list (`GET /permission-options`) and tick
+  endpoints in the employee form and in the branch-manager part of the branch
+  form.
+- An employee who can create or edit employees can only give access that they
+  already have.
+- The CEO can create branches, managers and other employees directly, alone or
+  in the same form. A branch and its manager can be made in one step.
 
-## 3. Task flow: CEO -> manager -> employee
+## 3. Every non-CEO write goes through a ticket
+
+Decision:
+
+> Every decision of read and write should go through a ticket. If you give the
+> manager the permission, the manager will create an employee and submit it.
+> When the CEO approves, then only it will be created. The manager can also
+> request a removal of things and raise a ticket.
+
+Effect:
+- Any employee create, edit or delete on branches, employees, room categories,
+  floors, rooms, bookings, customers and stays (including check-in and
+  check-out) returns `202` with a pending ticket. Nothing changes yet.
+- A reason is required for every ticket.
+- The CEO accepts or declines each ticket with a note. On accept, the same
+  endpoint runs as a CEO action, so all normal checks and effects still apply.
+  If the change cannot be applied, the ticket stays pending and the CEO sees
+  the error.
+- Reads (`GET`) need no ticket. They follow the ticked endpoint list.
+- Login, ticket handling, task actions and marking a notification read do not
+  raise tickets.
+
+## 4. Task flow: CEO -> employee -> colleague
 
 Decision:
 
@@ -35,10 +66,10 @@ Decision:
 > approves only then the job gets applied.
 
 Effect:
-- The CEO gives a task to a manager of a branch.
-- The manager can forward the task to any employee in the same branch, with an
-  optional note and timer.
-- The employee (or the manager) does the work, writes a summary, and can propose
+- The CEO gives a task to any employee.
+- The assignee can forward the task to any colleague in the same branch when
+  they have the task forward endpoint, with an optional note and timer.
+- The assignee does the work, writes a summary, and can propose
   one change:
   - update an employee's salary
   - update branch settings (location, room counts)
@@ -49,7 +80,7 @@ Effect:
   required and the assignee can submit again.
 - Timers can be set or changed by the task giver; the due time is shown.
 
-## 4. Aadhaar OCR must not depend on one card format
+## 5. Aadhaar OCR must not depend on one card format
 
 Decision:
 
@@ -62,7 +93,7 @@ Effect:
 - Extracted fields are checked, and unclear images can be corrected by hand in
   the UI before booking.
 
-## 5. Clean, modular files, DB code separate
+## 6. Clean, modular files, DB code separate
 
 Decision:
 
@@ -77,7 +108,30 @@ Effect:
 - Frontend is split into one module per feature under `frontend/js/`.
 - No single large script remains on either side.
 
-## 6. Keep the response simple
+## 7. Flexible rooms, room board and a multi-page UI
+
+Decision:
+
+> Make room categories flexible. The hotel can name its own categories. In the
+> floor section add a "similar" option: choose a number of similar rooms and
+> they are added with the same details. The UI must have pages that each do one
+> thing, like a professional CRM. Add a room board where you click a room to
+> see its details on its own page, with searchable guest history.
+
+Effect:
+- Room categories are stored per branch and can be named freely. The CEO or
+  an employee with the category endpoints can add, rename and delete them
+  (employee changes go through a ticket).
+- A branch can be made with its manager login and that manager's endpoints in
+  one step. A branch does not need a manager to exist; the CEO can set the
+  manager later on the Branches page.
+- Adding a room accepts "Similar rooms" (count). The room numbers count up from
+  the first number and each room gets the same category, facilities and
+  packages.
+- The UI has a sidebar and one page per task. Each room has its own page with
+  details, today status and a search box over its guest history.
+
+## 8. Keep the response simple
 
 Decision: use short, simple English in chat replies and docs. Say what was
 checked and what was not checked.

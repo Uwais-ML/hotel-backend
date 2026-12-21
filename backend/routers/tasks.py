@@ -22,6 +22,7 @@ from backend.helpers import (
 from backend.models import TaskCreate, TaskForward, TaskReview, TaskSubmit, TaskTimer
 from backend.services.tasks import (
     TASK_STATUSES,
+    _can_forward_tasks,
     _can_view_task,
     _get_task,
     _is_task_assignee,
@@ -43,17 +44,12 @@ router = APIRouter()
 def create_task(
     payload: TaskCreate, user: dict[str, Any] = Depends(require_permission)
 ) -> dict[str, Any]:
-    """A CEO gives a task to a manager. The manager can forward it to an employee."""
+    """A CEO gives a task to any employee. That employee can forward it to a colleague."""
     _require_ceo(user, "give tasks")
     with get_connection() as conn:
         assignee = _get_employee(conn, payload.assignee_id)
         if assignee is None:
             raise HTTPException(status_code=404, detail="Employee not found")
-        if assignee["role"] != "manager":
-            raise HTTPException(
-                status_code=400,
-                detail="Give the task to a manager first. The manager can forward it to an employee.",
-            )
         branch = _get_branch(conn, assignee["branch_id"])
         if branch is None:
             raise HTTPException(status_code=404, detail="Branch not found")
@@ -129,7 +125,7 @@ def list_tasks(
         query = select(tasks).order_by(tasks.c.id.desc())
         if not _is_ceo(user):
             query = query.where(tasks.c.branch_id == user["branch_id"])
-            if user.get("role") != "manager":
+            if not _can_forward_tasks(user):
                 query = query.where(
                     or_(
                         tasks.c.assignee_id == user["id"],
@@ -166,7 +162,7 @@ def forward_task(
     payload: TaskForward,
     user: dict[str, Any] = Depends(require_permission),
 ) -> dict[str, Any]:
-    """The manager who has a task forwards it to any employee in the same branch."""
+    """The assignee forwards the task to any employee in the same branch."""
     with get_connection() as conn:
         task = _get_task(conn, task_id)
         if task is None:
@@ -175,10 +171,6 @@ def forward_task(
         if not _is_task_assignee(task, user):
             raise HTTPException(
                 status_code=403, detail="Only the person who has this task can forward it"
-            )
-        if user.get("role") != "manager":
-            raise HTTPException(
-                status_code=403, detail="Only a manager can forward a task to an employee"
             )
         if task["status"] not in ("assigned", "in_progress"):
             raise HTTPException(

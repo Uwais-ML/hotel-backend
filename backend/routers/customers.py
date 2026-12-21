@@ -1,11 +1,13 @@
-"""Customer records and manager reviews."""
+"""Customer records and feedback. Non-CEO writes go through tickets."""
 
 from __future__ import annotations
 
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -20,6 +22,7 @@ from backend.helpers import (
 )
 from backend.models import CustomerCreate, CustomerReview, CustomerUpdate
 from backend.services.hotel import _stay_view
+from backend.services.tickets import _clean_ticket, _ticket_gate
 from backend.tables import customers, stays
 from db.database import get_connection
 
@@ -28,19 +31,25 @@ router = APIRouter()
 
 @router.post("/customers", status_code=201)
 def create_customer(
-    payload: CustomerCreate, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    request: Request,
+    payload: CustomerCreate,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     data = payload.model_dump()
-    branch_id = data["branch_id"]
-    if branch_id is None:
-        if user.get("branch_id") is None:
-            raise HTTPException(status_code=400, detail="branch_id is required")
-        branch_id = user["branch_id"]
-    _require_branch_access(user, branch_id)
-    data["branch_id"] = branch_id
-    if data.get("email"):
-        data["email"] = data["email"].strip().lower()
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, payload.model_dump(mode="json"), reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
+        branch_id = data["branch_id"]
+        if branch_id is None:
+            if user.get("branch_id") is None:
+                raise HTTPException(status_code=400, detail="branch_id is required")
+            branch_id = user["branch_id"]
+        _require_branch_access(user, branch_id)
+        data["branch_id"] = branch_id
+        if data.get("email"):
+            data["email"] = data["email"].strip().lower()
         if _get_branch(conn, branch_id) is None:
             raise HTTPException(status_code=404, detail="Branch not found")
         try:
@@ -94,11 +103,18 @@ def get_customer(
 @router.patch("/customers/{customer_id}")
 def update_customer(
     customer_id: int,
+    request: Request,
     payload: CustomerUpdate,
     user: dict[str, Any] = Depends(require_permission),
-) -> dict[str, Any]:
+    reason: str | None = None,
+) -> Any:
     values = payload.model_dump(exclude_unset=True)
     with get_connection() as conn:
+        ticket = _ticket_gate(
+            conn, request, user, payload.model_dump(exclude_unset=True, mode="json"), reason
+        )
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_customer(conn, customer_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Customer not found")
@@ -138,14 +154,19 @@ def update_customer(
 @router.patch("/customers/{customer_id}/review")
 def review_customer(
     customer_id: int,
+    request: Request,
     payload: CustomerReview,
     user: dict[str, Any] = Depends(require_permission),
-) -> dict[str, Any]:
-    """Manager feedback after checkout. Until then the review stays 'neutral'."""
+    reason: str | None = None,
+) -> Any:
+    """Feedback after checkout. Until then the review stays 'neutral'."""
     review_text = payload.review.strip()
     if not review_text:
         raise HTTPException(status_code=422, detail="review cannot be empty")
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, payload.model_dump(mode="json"), reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_customer(conn, customer_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Customer not found")
@@ -182,18 +203,36 @@ def review_customer(
 
 @router.delete("/customers/{customer_id}")
 def delete_customer(
-    customer_id: int, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    customer_id: int,
+    request: Request,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, {}, reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         current = _get_customer(conn, customer_id)
         if current is None:
             raise HTTPException(status_code=404, detail="Customer not found")
         _require_branch_access(user, current["branch_id"])
-        row = _one(
-            conn.execute(
-                delete(customers)
-                .where(customers.c.id == customer_id)
-                .returning(customers.c.id)
+        has_stays = conn.execute(
+            select(stays.c.id).where(stays.c.customer_id == customer_id).limit(1)
+        ).first()
+        if has_stays:
+            raise HTTPException(
+                status_code=409, detail="This customer has stays. Delete the stays first."
             )
-        )
+        try:
+            row = _one(
+                conn.execute(
+                    delete(customers)
+                    .where(customers.c.id == customer_id)
+                    .returning(customers.c.id)
+                )
+            )
+        except IntegrityError:
+            raise HTTPException(
+                status_code=409, detail="This customer has stays. Delete the stays first."
+            )
     return {"deleted": True, "id": row["id"]}

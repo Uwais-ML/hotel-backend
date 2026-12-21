@@ -1,4 +1,4 @@
-import { $, actionButton, addOptionalNumber, cell, clearMessage, dropEmpty, formValues, showMessage, statusBadge, submitChange, api } from "./core.js";
+import { $, actionButton, addOptionalNumber, applyChange, cell, dropEmpty, formValues, refreshApp, showMessage, statusBadge, api } from "./core.js";
 
 export async function loadStays() {
   const container = $("stays-list");
@@ -49,13 +49,16 @@ export async function loadStays() {
 
 async function checkInStay(stay) {
   try {
-    clearMessage();
-    const { data } = await api("POST", "/stays/" + stay.id + "/check-in");
-    showMessage(
-      "Guest " + data.customer_name + " checked in to room " + (data.room_number || "-") + ".",
-      "ok"
-    );
-    await refreshAll();
+    const res = await applyChange("POST", "/stays/" + stay.id + "/check-in");
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) {
+      const data = res.data;
+      showMessage(
+        "Guest " + data.customer_name + " checked in to room " + (data.room_number || "-") + ".",
+        "ok"
+      );
+    }
+    await refreshApp();
   } catch (err) {
     showMessage(err.message, "error");
   }
@@ -64,10 +67,13 @@ async function checkInStay(stay) {
 async function checkOutStay(stay) {
   if (!window.confirm("Check out " + stay.customer_name + " from room " + (stay.room_number || "-") + "?")) return;
   try {
-    clearMessage();
-    const { data } = await api("POST", "/stays/" + stay.id + "/check-out");
-    showMessage("Guest " + data.customer_name + " checked out. You can now give feedback.", "ok");
-    await refreshAll();
+    const res = await applyChange("POST", "/stays/" + stay.id + "/check-out");
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) {
+      const data = res.data;
+      showMessage("Guest " + data.customer_name + " checked out. You can now give feedback.", "ok");
+    }
+    await refreshApp();
   } catch (err) {
     showMessage(err.message, "error");
   }
@@ -75,11 +81,20 @@ async function checkOutStay(stay) {
 
 $("stay-create-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const payload = formValues(e.target);
+  const form = e.target;
+  const payload = formValues(form);
   addOptionalNumber(payload, "customer_id");
   addOptionalNumber(payload, "branch_id");
   dropEmpty(payload);
-  await submitChange("POST", "/stays", payload, e.target);
+  try {
+    const res = await applyChange("POST", "/stays", payload);
+    if (!res || res.cancelled) return;
+    form.reset();
+    if (res.status !== 202) showMessage("Stay created.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 });
 
 async function editStay(stay) {
@@ -98,12 +113,26 @@ async function editStay(stay) {
   if (roomType.trim()) payload.room_type = roomType.trim();
   if (roomNumber.trim()) payload.room_number = roomNumber.trim();
   if (!Object.keys(payload).length) return;
-  await submitChange("PATCH", "/stays/" + stay.id, payload, null);
+  try {
+    const res = await applyChange("PATCH", "/stays/" + stay.id, payload);
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) showMessage("Stay saved.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 }
 
 async function deleteStay(stay) {
   if (!window.confirm("Delete stay " + stay.id + " of " + stay.customer_name + "?")) return;
-  await submitChange("DELETE", "/stays/" + stay.id, undefined, null);
+  try {
+    const res = await applyChange("DELETE", "/stays/" + stay.id);
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) showMessage("Stay deleted.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 }
 
 

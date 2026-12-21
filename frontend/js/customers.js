@@ -1,52 +1,79 @@
-import { $, actionButton, addOptionalNumber, cell, clearMessage, dropEmpty, formValues, showMessage, submitChange, api } from "./core.js";
+import { $, actionButton, addOptionalNumber, applyChange, cell, dropEmpty, formValues, refreshApp, showMessage, api } from "./core.js";
+
+let customersCache = [];
 
 export async function loadCustomers() {
   const container = $("customers-list");
   try {
     const { data } = await api("GET", "/customers");
-    container.innerHTML = "";
-    if (!data.length) {
-      container.innerHTML = '<p class="empty">No customers yet.</p>';
-      return;
-    }
-    const table = document.createElement("table");
-    table.innerHTML = "<thead><tr><th>ID</th><th>Name</th><th>Booking ID</th><th>Aadhaar</th><th>Phone</th><th>Branch</th><th>Review</th><th>Actions</th></tr></thead>";
-    const tbody = document.createElement("tbody");
-    for (const c of data) {
-      const tr = document.createElement("tr");
-      tr.append(
-        cell(c.id),
-        cell(c.name),
-        cell(c.booking_id),
-        cell(c.aadhaar_number),
-        cell(c.phone_number),
-        cell(c.branch_id),
-        cell(c.review)
-      );
-      const td = document.createElement("td");
-      td.className = "actions";
-      td.append(
-        actionButton("Review", "", () => reviewCustomer(c)),
-        actionButton("Edit", "", () => editCustomer(c)),
-        actionButton("Delete", "danger", () => deleteCustomer(c))
-      );
-      tr.append(td);
-      tbody.append(tr);
-    }
-    table.append(tbody);
-    container.append(table);
+    customersCache = data;
+    renderCustomers();
   } catch (err) {
     container.innerHTML = "";
     showMessage(err.message, "error");
   }
 }
 
+function renderCustomers() {
+  const container = $("customers-list");
+  const term = ($("customer-search").value || "").trim().toLowerCase();
+  const data = term
+    ? customersCache.filter((c) =>
+        [c.name, c.phone_number, c.booking_id, c.email || ""].some((v) =>
+          String(v).toLowerCase().includes(term)
+        )
+      )
+    : customersCache;
+  container.innerHTML = "";
+  if (!data.length) {
+    container.innerHTML = '<p class="empty">' + (term ? "No customers match your search." : "No customers yet.") + "</p>";
+    return;
+  }
+  const table = document.createElement("table");
+  table.innerHTML = "<thead><tr><th>ID</th><th>Name</th><th>Booking ID</th><th>Aadhaar</th><th>Phone</th><th>Branch</th><th>Review</th><th>Actions</th></tr></thead>";
+  const tbody = document.createElement("tbody");
+  for (const c of data) {
+    const tr = document.createElement("tr");
+    tr.append(
+      cell(c.id),
+      cell(c.name),
+      cell(c.booking_id),
+      cell(c.aadhaar_number),
+      cell(c.phone_number),
+      cell(c.branch_id),
+      cell(c.review)
+    );
+    const td = document.createElement("td");
+    td.className = "actions";
+    td.append(
+      actionButton("Review", "", () => reviewCustomer(c)),
+      actionButton("Edit", "", () => editCustomer(c)),
+      actionButton("Delete", "danger", () => deleteCustomer(c))
+    );
+    tr.append(td);
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  container.append(table);
+}
+
+$("customer-search").addEventListener("input", renderCustomers);
+
 $("customer-create-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const payload = formValues(e.target);
+  const form = e.target;
+  const payload = formValues(form);
   addOptionalNumber(payload, "branch_id");
   dropEmpty(payload);
-  await submitChange("POST", "/customers", payload, e.target);
+  try {
+    const res = await applyChange("POST", "/customers", payload);
+    if (!res || res.cancelled) return;
+    form.reset();
+    if (res.status !== 202) showMessage("Customer created.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 });
 
 async function reviewCustomer(customer) {
@@ -61,12 +88,12 @@ async function reviewCustomer(customer) {
     return;
   }
   try {
-    clearMessage();
-    await api("PATCH", "/customers/" + customer.id + "/review", {
+    const res = await applyChange("PATCH", "/customers/" + customer.id + "/review", {
       review: review.trim(),
     });
-    showMessage("Feedback saved for " + customer.name + ".", "ok");
-    await refreshAll();
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) showMessage("Feedback saved for " + customer.name + ".", "ok");
+    await refreshApp();
   } catch (err) {
     showMessage(err.message, "error");
   }
@@ -91,10 +118,24 @@ async function editCustomer(c) {
   if (phone.trim()) payload.phone_number = phone.trim();
   if (email.trim()) payload.email = email.trim();
   if (!Object.keys(payload).length) return;
-  await submitChange("PATCH", "/customers/" + c.id, payload, null);
+  try {
+    const res = await applyChange("PATCH", "/customers/" + c.id, payload);
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) showMessage("Customer saved.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 }
 
 async function deleteCustomer(c) {
-  if (!window.confirm("Delete customer " + c.id + " (" + c.name + ") and all their stays?")) return;
-  await submitChange("DELETE", "/customers/" + c.id, undefined, null);
+  if (!window.confirm("Delete customer " + c.id + " (" + c.name + ")?")) return;
+  try {
+    const res = await applyChange("DELETE", "/customers/" + c.id);
+    if (!res || res.cancelled) return;
+    if (res.status !== 202) showMessage("Customer deleted.", "ok");
+    await refreshApp();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 }

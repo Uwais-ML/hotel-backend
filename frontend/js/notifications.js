@@ -6,6 +6,9 @@ export async function loadNotifications() {
     const { data } = await api("GET", "/notifications");
     const unread = data.filter((n) => !n.is_read).length;
     $("notifications-count").textContent = unread ? "(" + unread + " unread)" : "";
+    const navBadge = $("nav-unread");
+    navBadge.textContent = String(unread);
+    navBadge.classList.toggle("hidden", unread === 0);
     container.innerHTML = "";
     if (!data.length) {
       container.innerHTML = '<p class="empty">No notifications yet. Task updates will show here.</p>';

@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from sqlalchemy import delete, insert, select, update
 
 from backend.deps import require_permission
@@ -20,6 +22,7 @@ from backend.helpers import (
 from backend.models import BookingCreate
 from backend.ocr import MAX_IMAGE_BYTES, extract_aadhaar_details
 from backend.services.hotel import _booking_view, _room_conflicts
+from backend.services.tickets import _clean_ticket, _ticket_gate
 from backend.tables import bookings, customers, rooms, stays
 from db.database import get_connection
 
@@ -47,11 +50,17 @@ async def extract_aadhaar(
 
 @router.post("/bookings", status_code=201)
 def create_booking(
-    payload: BookingCreate, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    request: Request,
+    payload: BookingCreate,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     data = payload.model_dump()
-    _require_branch_access(user, data["branch_id"])
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, payload.model_dump(mode="json"), reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
+        _require_branch_access(user, data["branch_id"])
         if _get_branch(conn, data["branch_id"]) is None:
             raise HTTPException(status_code=404, detail="Branch not found")
         room_ids = data["room_ids"]
@@ -172,9 +181,15 @@ def get_booking(
 
 @router.delete("/bookings/{booking_id}")
 def delete_booking(
-    booking_id: int, user: dict[str, Any] = Depends(require_permission)
-) -> dict[str, Any]:
+    booking_id: int,
+    request: Request,
+    user: dict[str, Any] = Depends(require_permission),
+    reason: str | None = None,
+) -> Any:
     with get_connection() as conn:
+        ticket = _ticket_gate(conn, request, user, {}, reason)
+        if ticket is not None:
+            return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
         booking = _get_booking(conn, booking_id)
         if booking is None:
             raise HTTPException(status_code=404, detail="Booking not found")

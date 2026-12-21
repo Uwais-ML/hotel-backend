@@ -1,4 +1,4 @@
-"""Ticket endpoints: managers raise them, CEOs accept or decline."""
+"""Ticket endpoints: employees raise them, CEOs accept or decline."""
 
 from __future__ import annotations
 

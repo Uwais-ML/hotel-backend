@@ -34,21 +34,21 @@ export function populateManagerSelect() {
   if (!select) return;
   const previous = select.value;
   select.innerHTML = "";
-  const managers = store.employeesCache.filter((e) => e.role === "manager");
-  if (!managers.length) {
+  const workers = store.employeesCache;
+  if (!workers.length) {
     const option = document.createElement("option");
     option.value = "";
-    option.textContent = "No managers yet. Add a manager employee first.";
+    option.textContent = "No employees yet. Add an employee first.";
     select.append(option);
     return;
   }
-  for (const m of managers) {
+  for (const m of workers) {
     const option = document.createElement("option");
     option.value = String(m.id);
-    option.textContent = m.name + " (#" + m.id + ") - branch " + m.branch_id;
+    option.textContent = m.name + " (#" + m.id + ", " + m.role + ") - branch " + m.branch_id;
     select.append(option);
   }
-  if (previous && managers.some((m) => String(m.id) === previous)) select.value = previous;
+  if (previous && workers.some((m) => String(m.id) === previous)) select.value = previous;
 }
 
 function makeEmployeeField(task, labelText, excludeId) {
@@ -200,7 +200,7 @@ $("task-create-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const values = formValues(e.target);
   if (!values.assignee_id) {
-    showMessage("Add a manager employee first, then give the task.", "error");
+    showMessage("Add an employee first, then give the task.", "error");
     return;
   }
   const payload = { title: values.title, assignee_id: Number(values.assignee_id) };
@@ -448,27 +448,11 @@ function openCompletePanel(task) {
         ". Leave a field empty to keep it as it is.";
       fields.append(branchHint);
       const locationInput = textField("New location", "Optional");
-      const normalInput = numberField("Normal rooms available", "Optional");
-      const deluxeInput = numberField("Deluxe rooms available", "Optional");
       changeBuilder = () => {
         const changes = {};
         if (locationInput.value.trim()) changes.location = locationInput.value.trim();
-        if (normalInput.value !== "") {
-          const n = Number(normalInput.value);
-          if (!Number.isInteger(n) || n < 0) {
-            throw new Error("Normal rooms must be a whole number, 0 or more.");
-          }
-          changes.normal_rooms_available = n;
-        }
-        if (deluxeInput.value !== "") {
-          const n = Number(deluxeInput.value);
-          if (!Number.isInteger(n) || n < 0) {
-            throw new Error("Deluxe rooms must be a whole number, 0 or more.");
-          }
-          changes.deluxe_rooms_available = n;
-        }
         if (!Object.keys(changes).length) {
-          throw new Error("Fill at least one branch field to change.");
+          throw new Error("Fill the branch location to change.");
         }
         return { change_action: "update_branch", change_payload: { changes } };
       };

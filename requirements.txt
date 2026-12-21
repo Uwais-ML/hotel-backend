@@ -5,5 +5,6 @@ bcrypt
 psycopg2-binary
 sqlalchemy
 pydantic-settings
+python-dotenv
 python-multipart
 email-validator
