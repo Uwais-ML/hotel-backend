@@ -174,3 +174,15 @@ def ticket_free_endpoint(method: str, path: str) -> bool:
     return endpoint_matches(
         load_schema()["permissions"].get("ticket_free", []), method, path
     )
+
+
+def ticket_expiry_hours() -> float:
+    """How long a pending ticket can be accepted. Default from the schema, or env."""
+    value = os.getenv("TICKET_EXPIRY_HOURS")
+    if value:
+        try:
+            return max(float(value), 0.001)
+        except ValueError:
+            pass
+    hours = load_schema()["permissions"].get("ticket_expiry_hours", 24)
+    return max(float(hours), 0.001)

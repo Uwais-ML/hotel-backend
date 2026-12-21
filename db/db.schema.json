@@ -163,6 +163,14 @@
           "type": "jsonb",
           "nullable": false,
           "default": {}
+        },
+        "expires_at": {
+          "type": "timestamp",
+          "nullable": false
+        },
+        "request_hash": {
+          "type": "varchar(64)",
+          "nullable": true
         }
       }
     },
@@ -636,6 +644,7 @@
       "POST /tasks/{task_id}/approve",
       "POST /tasks/{task_id}/reject",
       "POST /notifications/{notification_id}/read"
-    ]
+    ],
+    "ticket_expiry_hours": 24
   }
 }

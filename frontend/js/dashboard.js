@@ -63,7 +63,7 @@ export async function loadDashboard() {
 
     const tickets = await tryGet("/tickets");
     if (tickets) {
-      const pending = tickets.filter((t) => t.status === "pending").length;
+      const pending = tickets.filter((t) => t.status === "pending" && !t.expired).length;
       container.append(
         statCard(pending, isCeo() ? "Tickets waiting for CEO" : "My pending tickets", "#/tickets")
       );

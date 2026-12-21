@@ -1,4 +1,4 @@
-import { $, actionButton, api, cell, clearMessage, refreshApp, showMessage, store } from "./core.js";
+import { $, actionButton, api, cell, clearMessage, formatWhen, refreshApp, showMessage, store } from "./core.js";
 
 export async function loadTickets() {
   const container = $("tickets-list");
@@ -11,7 +11,7 @@ export async function loadTickets() {
     }
     const isCeoUser = store.user.user_type === "ceo";
     const table = document.createElement("table");
-    table.innerHTML = "<thead><tr><th>ID</th><th>Action</th><th>Branch</th><th>Target</th><th>Payload</th><th>Reason</th><th>Status</th>" +
+    table.innerHTML = "<thead><tr><th>ID</th><th>Action</th><th>Branch</th><th>Target</th><th>Payload</th><th>Reason</th><th>Expires</th><th>Status</th>" +
       (isCeoUser ? "<th>Actions</th>" : "") + "</tr></thead>";
     const tbody = document.createElement("tbody");
     for (const t of data) {
@@ -22,19 +22,20 @@ export async function loadTickets() {
         cell(t.branch_id),
         cell(t.target_id),
         cell(JSON.stringify(t.payload)),
-        cell(t.reason)
+        cell(t.reason),
+        cell(t.expires_at ? formatWhen(t.expires_at) : "-")
       );
       const statusTd = document.createElement("td");
       const badge = document.createElement("span");
-      badge.className = "badge " + t.status;
-      badge.textContent = t.status;
+      badge.className = "badge " + (t.expired ? "declined" : t.status);
+      badge.textContent = t.expired ? "expired" : t.status;
       statusTd.append(badge);
       if (t.review_note) statusTd.append(document.createTextNode(" " + t.review_note));
       tr.append(statusTd);
       if (isCeoUser) {
         const td = document.createElement("td");
         td.className = "actions";
-        if (t.status === "pending") {
+        if (t.status === "pending" && !t.expired) {
           td.append(
             actionButton("Accept", "", () => reviewTicket(t, "accept")),
             actionButton("Decline", "danger", () => reviewTicket(t, "decline"))

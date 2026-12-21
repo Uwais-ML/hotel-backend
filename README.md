@@ -12,7 +12,9 @@ browser UI served from the same app. It covers:
 - Check-in and check-out tracking
 - Aadhaar OCR from uploaded cards, letters and screenshots
 - Tickets for every create, edit and delete made by an employee. The CEO
-  accepts or declines the ticket, and the change is applied only after accept
+  accepts or declines the ticket, and the change is applied only after accept.
+  Each ticket holds one fixed request, can be reviewed once, and expires after
+  24 hours by default
 - A task flow: CEO -> employee (who can forward to a colleague), with timers
   and approval of proposed changes (salary, branch settings, employee details)
 
@@ -43,7 +45,9 @@ uvicorn backend.app:app --reload
 - API docs: `http://127.0.0.1:8000/docs`
 - Health check: `http://127.0.0.1:8000/health`
 
-Tables are created from `db/db.schema.json` when the app starts.
+Tables are created from `db/db.schema.json` when the app starts. If you already
+have an older database, add the two new ticket columns (`expires_at` and
+`request_hash`) or recreate the database.
 
 Aadhaar OCR needs Tesseract. A local bundled copy is kept in `.ocr/` (not in
 the git repository). If Pillow is installed, unclear images are upscaled

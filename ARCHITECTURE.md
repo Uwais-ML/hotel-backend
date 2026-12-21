@@ -201,6 +201,24 @@ Flow:
    - stores reviewer, note and time.
 7. The requester can view only their own tickets; the CEO sees all.
 
+Safety rules for approvals:
+
+- One ticket is one fixed request. `action`, `path_params` and `payload` are
+  stored when the ticket is raised. The accept call carries only an optional
+  note, never an endpoint or payload.
+- `request_hash` is a SHA-256 fingerprint of `action`, `path_params` and
+  `payload`, saved with the ticket and checked again in `_apply_ticket`. If
+  the stored request changed, accept returns `409`.
+- Accept claims the ticket with a conditional update
+  (`WHERE status = 'pending'`), so the same ticket cannot be applied twice.
+  If applying fails, the claim is released and the ticket goes back to
+  `pending`.
+- Pending tickets expire after `ticket_expiry_hours` (24 by default in
+  `db/db.schema.json`, or `TICKET_EXPIRY_HOURS`). `_review_ticket` refuses
+  expired tickets with `409`; `_clean_ticket` adds `expired: true` so the list
+  and dashboard can show it and hide the review buttons.
+- The ticket row stores `expires_at` and `request_hash` next to the request.
+
 `ticket_free` in the schema lists writes that never raise tickets: login,
 creating tickets, accepting/declining tickets, the task actions, marking a
 notification read and the read-only Aadhaar OCR endpoint. `POST /tasks` stays

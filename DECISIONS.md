@@ -131,7 +131,33 @@ Effect:
 - The UI has a sidebar and one page per task. Each room has its own page with
   details, today status and a search box over its guest history.
 
-## 8. Keep the response simple
+## 8. Ticket safety: one request, one use, short life
+
+Decision:
+
+> When the CEO approves a ticket, that approval must not be used to approve
+> other things. It must have an expiry. The manager must not get direct access
+> to major endpoints. The ticket asks for one action, the CEO side runs that
+> action and returns the result.
+
+Effect:
+- A ticket stores one fixed request: the endpoint, the path values and the
+  validated payload. The accept call carries only an optional note. The CEO
+  side can never supply a different endpoint or payload.
+- A fingerprint (`request_hash`) of the stored request is checked again at
+  accept time. If the stored action, path or payload changed, the ticket is
+  refused.
+- Each ticket can be reviewed once. Accept first claims the ticket with a
+  conditional update, so two accepts cannot both apply it.
+- A pending ticket expires after `ticket_expiry_hours` (24 hours by default in
+  `db/db.schema.json`; `TICKET_EXPIRY_HOURS` can override it). An expired
+  ticket cannot be accepted or declined. The list shows it as expired. The
+  employee raises a new ticket if the work is still needed.
+- If an accepted ticket cannot be applied (for example the record now
+  conflicts), the change is not applied and the ticket goes back to pending
+  with the error shown to the CEO.
+
+## 9. Keep the response simple
 
 Decision: use short, simple English in chat replies and docs. Say what was
 checked and what was not checked.
