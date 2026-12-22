@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import and_, insert, or_, select, update
+from sqlalchemy import and_, or_, select, update
 
 from backend.deps import require_permission
 from backend.helpers import (
@@ -24,6 +24,7 @@ from backend.services.tasks import (
     TASK_STATUSES,
     _can_forward_tasks,
     _can_view_task,
+    _create_task,
     _get_task,
     _is_task_assignee,
     _is_task_giver,
@@ -53,57 +54,13 @@ def create_task(
         branch = _get_branch(conn, assignee["branch_id"])
         if branch is None:
             raise HTTPException(status_code=404, detail="Branch not found")
-        now = _utcnow()
-        due_at = (
-            now + timedelta(minutes=payload.timer_minutes)
-            if payload.timer_minutes
-            else None
-        )
-        history = [
-            {
-                "at": now.isoformat(),
-                "action": "created",
-                "by_type": "ceo",
-                "by_id": user["id"],
-                "by_name": user["name"],
-                "to_id": assignee["id"],
-                "to_name": assignee["name"],
-                "note": None,
-                "timer_minutes": payload.timer_minutes,
-            }
-        ]
-        row = _one(
-            conn.execute(
-                insert(tasks)
-                .values(
-                    title=payload.title,
-                    description=payload.description,
-                    branch_id=branch["id"],
-                    created_by=user["id"],
-                    assignee_id=assignee["id"],
-                    given_by_type="ceo",
-                    given_by_id=user["id"],
-                    status="assigned",
-                    timer_minutes=payload.timer_minutes,
-                    timer_set_at=now if due_at else None,
-                    due_at=due_at,
-                    history=history,
-                    created_at=now,
-                    updated_at=now,
-                )
-                .returning(tasks)
-            )
-        )
-        timer_text = (
-            f" Timer: {payload.timer_minutes} minutes." if due_at else ""
-        )
-        _notify(
+        row = _create_task(
             conn,
-            "employee",
-            assignee["id"],
-            row["id"],
-            "task_assigned",
-            f"{user['name']} (CEO) gave you the task '{row['title']}'.{timer_text}",
+            user,
+            title=payload.title,
+            description=payload.description,
+            assignee=assignee,
+            timer_minutes=payload.timer_minutes,
         )
         return _task_view_for(conn, row, user)
 

@@ -21,7 +21,7 @@ from backend.helpers import (
 )
 from backend.models import BookingCreate
 from backend.ocr import MAX_IMAGE_BYTES, extract_aadhaar_details
-from backend.services.hotel import _booking_view, _room_conflicts
+from backend.services.hotel import _active_locks_by_room, _booking_view, _room_conflicts
 from backend.services.tickets import _clean_ticket, _ticket_gate
 from backend.tables import bookings, customers, rooms, stays
 from db.database import get_connection
@@ -41,9 +41,15 @@ async def extract_aadhaar(
     if len(content) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Image must be 8 MB or smaller")
     content_type = (file.content_type or "").lower()
-    if content_type and not content_type.startswith("image/"):
+    filename = (file.filename or "").lower()
+    image_ext = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
+    generic_type = not content_type or content_type == "application/octet-stream"
+    if not content_type.startswith("image/") and not (
+        generic_type and filename.endswith(image_ext)
+    ):
         raise HTTPException(
-            status_code=400, detail="Upload an image of the Aadhaar card (JPG, PNG or WEBP)"
+            status_code=400,
+            detail="Upload an image of the Aadhaar card (JPG, PNG or WEBP)",
         )
     return extract_aadhaar_details(content)
 
@@ -77,6 +83,14 @@ def create_booking(
         if any(room["branch_id"] != data["branch_id"] for room in room_rows):
             raise HTTPException(
                 status_code=400, detail="All rooms must belong to the selected branch"
+            )
+        locks = _active_locks_by_room(conn, room_ids)
+        if locks:
+            number_by_id = {room["id"]: room["room_number"] for room in room_rows}
+            numbers = ", ".join(number_by_id[rid] for rid in room_ids if rid in locks)
+            raise HTTPException(
+                status_code=409,
+                detail=f"These rooms are locked: {numbers}",
             )
         conflicts = _room_conflicts(
             conn, room_ids, data["check_in_date"], data["check_out_date"]

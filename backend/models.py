@@ -397,7 +397,9 @@ class TaskTimer(BaseModel):
 
 class TaskSubmit(BaseModel):
     summary: str = Field(min_length=1, max_length=4000)
-    change_action: Literal["update_salary", "update_employee", "update_branch"] | None = None
+    change_action: Literal[
+        "update_salary", "update_employee", "update_branch", "update_resource"
+    ] | None = None
     change_payload: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("summary")
@@ -425,3 +427,89 @@ class EmployeeChange(BaseModel):
 
 class BranchChange(BaseModel):
     changes: dict[str, Any] = Field(default_factory=dict)
+
+
+class ResourceChange(BaseModel):
+    resource_id: int
+    quantity: int = Field(ge=0, le=1_000_000)
+
+
+def _strip_optional(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
+
+
+class RoomLockCreate(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
+
+
+class RoomUnlock(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
+
+
+class ResourceCreate(BaseModel):
+    branch_id: int
+    name: str = Field(min_length=1, max_length=120)
+    quantity: int = Field(default=0, ge=0, le=1_000_000)
+    unit: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=2000)
+    reason: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name cannot be empty")
+        return value
+
+    @field_validator("unit", "notes")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
+
+
+class ResourceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    quantity: int | None = Field(default=None, ge=0, le=1_000_000)
+    unit: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=2000)
+    reason: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Name cannot be empty")
+        return value
+
+    @field_validator("unit", "notes")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
+
+
+class ResourceRequest(BaseModel):
+    quantity: int = Field(ge=0, le=1_000_000)
+    note: str | None = Field(default=None, max_length=2000)
+    timer_minutes: int | None = Field(default=None, ge=1, le=43200)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str | None) -> str | None:
+        return _strip_optional(value)

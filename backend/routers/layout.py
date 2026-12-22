@@ -34,7 +34,13 @@ from backend.models import (
     RoomCreate,
     RoomUpdate,
 )
-from backend.services.hotel import _room_query, _room_view, _stay_query, _stay_view
+from backend.services.hotel import (
+    _active_locks_by_room,
+    _room_query,
+    _room_view,
+    _stay_query,
+    _stay_view,
+)
 from backend.services.tickets import _clean_ticket, _ticket_gate
 from backend.tables import customers, floors, room_categories, rooms, stays
 from db.database import get_connection
@@ -238,9 +244,12 @@ def get_layout(
                 .order_by(floors.c.floor_number, rooms.c.room_number, rooms.c.id)
             )
         )
+        locks = _active_locks_by_room(conn, [room["id"] for room in room_rows])
     rooms_by_floor: dict[int, list[dict[str, Any]]] = {floor["id"]: [] for floor in floor_rows}
     for room in room_rows:
-        rooms_by_floor.setdefault(room["floor_id"], []).append(_room_view(room))
+        view = _room_view(room)
+        view["active_lock"] = locks.get(room["id"])
+        rooms_by_floor.setdefault(room["floor_id"], []).append(view)
     floor_list = []
     for floor in floor_rows:
         item = dict(floor)
@@ -409,7 +418,13 @@ def list_rooms(
                 )
             )
         rows = _all(conn.execute(query))
-    return [_room_view(row) for row in rows]
+        locks = _active_locks_by_room(conn, [row["id"] for row in rows])
+    views = []
+    for row in rows:
+        view = _room_view(row)
+        view["active_lock"] = locks.get(row["id"])
+        views.append(view)
+    return views
 
 
 def _next_room_numbers(start: str, count: int, existing: set[str]) -> list[str]:
@@ -537,8 +552,10 @@ def get_room(
             raise HTTPException(status_code=404, detail="Room not found")
         _require_branch_access(user, row["branch_id"])
         branch = _get_branch(conn, row["branch_id"])
+        locks = _active_locks_by_room(conn, [row["id"]])
     view = _room_view(row)
     view["branch_location"] = branch["location"] if branch else None
+    view["active_lock"] = locks.get(row["id"])
     return view
 
 

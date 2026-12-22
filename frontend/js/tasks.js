@@ -373,6 +373,7 @@ function openCompletePanel(task) {
     ["update_salary", "Change salary"],
     ["update_branch", "Change branch settings"],
     ["update_employee", "Change employee details"],
+    ["update_resource", "Update resource quantity"],
   ]) {
     const option = document.createElement("option");
     option.value = value;
@@ -435,6 +436,52 @@ function openCompletePanel(task) {
         return {
           change_action: "update_salary",
           change_payload: { employee_id: employeeId, new_salary: salary },
+        };
+      };
+      return;
+    }
+
+    if (action === "update_resource") {
+      const label = document.createElement("label");
+      label.textContent = "Resource ";
+      const resourceSelect = document.createElement("select");
+      resourceSelect.required = true;
+      resourceSelect.innerHTML = '<option value="">Loading resources...</option>';
+      label.append(resourceSelect);
+      fields.append(label);
+      api("GET", "/resources?branch_id=" + task.branch_id)
+        .then(({ data }) => {
+          resourceSelect.innerHTML = "";
+          if (!data.length) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = "No resources in this branch yet";
+            resourceSelect.append(option);
+            return;
+          }
+          for (const r of data) {
+            const option = document.createElement("option");
+            option.value = String(r.id);
+            option.textContent =
+              r.name + " (#" + r.id + ", now " + r.quantity + (r.unit ? " " + r.unit : "") + ")";
+            resourceSelect.append(option);
+          }
+        })
+        .catch((err) => showMessage(err.message, "error"));
+      const quantityInput = numberField("New quantity", "For example: 20");
+      quantityInput.required = true;
+      changeBuilder = () => {
+        const resourceId = Number(resourceSelect.value);
+        if (!Number.isInteger(resourceId) || resourceId < 1) {
+          throw new Error("Choose a resource in this branch.");
+        }
+        const quantity = Number(quantityInput.value);
+        if (quantityInput.value === "" || !Number.isInteger(quantity) || quantity < 0) {
+          throw new Error("Enter the new quantity (0 or more).");
+        }
+        return {
+          change_action: "update_resource",
+          change_payload: { resource_id: resourceId, quantity },
         };
       };
       return;

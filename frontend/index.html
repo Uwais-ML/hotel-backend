@@ -47,6 +47,7 @@
         <a href="#/dashboard" data-page="dashboard">Dashboard</a>
         <a href="#/branches" data-page="branches">Branches</a>
         <a href="#/rooms" data-page="rooms">Rooms</a>
+        <a href="#/resources" data-page="resources">Resources</a>
         <a href="#/new-booking" data-page="new-booking">New booking</a>
         <a href="#/bookings" data-page="bookings">Bookings</a>
         <a href="#/stays" data-page="stays">Stays</a>
@@ -125,6 +126,7 @@
             <div class="legend">
               <span><i class="dot available"></i> Available today</span>
               <span><i class="dot occupied"></i> Occupied today</span>
+              <span><i class="dot locked"></i> Locked</span>
             </div>
             <div id="room-board"></div>
           </div>
@@ -176,6 +178,29 @@
             <a class="back-link" href="#/rooms">&larr; Back to room board</a>
           </div>
           <div id="room-detail"></div>
+        </section>
+
+        <!-- Resources -->
+        <section class="page hidden" id="page-resources">
+          <div class="card">
+            <h2>Branch inventory</h2>
+            <p class="hint">Pick a branch to see its resources. A CEO can add or edit a resource and ask the branch manager to fill it up with a task. The manager proposes the new quantity when completing the task, and the CEO approves it before it is applied.</p>
+            <div class="row">
+              <label>Branch <select id="resource-branch"></select></label>
+              <button id="resource-refresh-btn" type="button">Reload</button>
+            </div>
+            <div id="resources-list"></div>
+          </div>
+          <div class="card hidden" id="resource-admin">
+            <h2>Add a resource</h2>
+            <form id="resource-create-form" class="inline-form">
+              <label>Name <input name="name" required placeholder="Water bottles"></label>
+              <label>Quantity <input name="quantity" type="number" min="0" required value="0"></label>
+              <label>Unit (optional) <input name="unit" placeholder="bottles, kg, pieces"></label>
+              <label>Notes (optional) <input name="notes"></label>
+              <button type="submit">Add resource</button>
+            </form>
+          </div>
         </section>
 
         <!-- New booking -->

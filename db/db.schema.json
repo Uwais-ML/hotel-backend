@@ -567,6 +567,108 @@
         }
       }
     },
+    "room_locks": {
+      "columns": {
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "room_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "rooms.id",
+          "ondelete": "CASCADE"
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "locked_by_type": {
+          "type": "varchar(10)",
+          "nullable": false
+        },
+        "locked_by_id": {
+          "type": "integer",
+          "nullable": false
+        },
+        "locked_by_name": {
+          "type": "varchar(120)",
+          "nullable": false
+        },
+        "reason": {
+          "type": "text",
+          "nullable": true
+        },
+        "locked_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        },
+        "released_at": {
+          "type": "timestamp",
+          "nullable": true
+        },
+        "released_by_type": {
+          "type": "varchar(10)",
+          "nullable": true
+        },
+        "released_by_id": {
+          "type": "integer",
+          "nullable": true
+        },
+        "release_note": {
+          "type": "text",
+          "nullable": true
+        }
+      }
+    },
+    "resources": {
+      "columns": {
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "branches.id",
+          "ondelete": "CASCADE"
+        },
+        "name": {
+          "type": "varchar(120)",
+          "nullable": false
+        },
+        "quantity": {
+          "type": "integer",
+          "nullable": false,
+          "default": 0
+        },
+        "unit": {
+          "type": "varchar(40)",
+          "nullable": true
+        },
+        "notes": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        },
+        "updated_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
+      }
+    },
     "notifications": {
       "columns": {
         "id": {
@@ -643,7 +745,9 @@
       "POST /tasks/{task_id}/submit",
       "POST /tasks/{task_id}/approve",
       "POST /tasks/{task_id}/reject",
-      "POST /notifications/{notification_id}/read"
+      "POST /notifications/{notification_id}/read",
+      "POST /rooms/{room_id}/lock",
+      "POST /rooms/{room_id}/unlock"
     ],
     "ticket_expiry_hours": 24
   }

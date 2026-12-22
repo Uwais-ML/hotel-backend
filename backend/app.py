@@ -28,7 +28,9 @@ from backend.routers import (
     customers,
     employees,
     layout,
+    locks,
     notifications,
+    resources,
     stays,
     tasks,
     tickets,
@@ -44,6 +46,16 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Hotel Backend", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def no_cache_ui(request, call_next):
+    """Make the browser and proxy check for a new UI file on every load."""
+    response = await call_next(request)
+    if request.url.path.startswith("/ui"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 if FRONTEND_DIR.is_dir():
     app.mount("/ui", StaticFiles(directory=FRONTEND_DIR, html=True), name="ui")
@@ -55,6 +67,8 @@ for _router in (
     customers.router,
     stays.router,
     layout.router,
+    locks.router,
+    resources.router,
     availability.router,
     bookings.router,
     tasks.router,

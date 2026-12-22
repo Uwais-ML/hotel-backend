@@ -24,6 +24,7 @@ from backend.helpers import (
     _get_customer,
     _get_employee,
     _get_floor,
+    _get_resource,
     _get_room,
     _get_stay,
     _is_ceo,
@@ -46,6 +47,8 @@ from backend.models import (
     FloorUpdate,
     RoomBulkCreate,
     RoomCategoryCreate,
+    ResourceCreate,
+    ResourceUpdate,
     RoomCategoryUpdate,
     RoomCreate,
     RoomUpdate,
@@ -67,6 +70,7 @@ def _endpoint_table():
     from backend.routers import customers as customers_router
     from backend.routers import employees as employees_router
     from backend.routers import layout as layout_router
+    from backend.routers import resources as resources_router
     from backend.routers import stays as stays_router
 
     return {
@@ -118,6 +122,15 @@ def _endpoint_table():
         ("POST", "/stays/{stay_id}/check-out"): (stays_router.check_out_stay, None),
         ("POST", "/bookings"): (bookings_router.create_booking, BookingCreate),
         ("DELETE", "/bookings/{booking_id}"): (bookings_router.delete_booking, None),
+        ("POST", "/resources"): (resources_router.create_resource, ResourceCreate),
+        ("PATCH", "/resources/{resource_id}"): (
+            resources_router.update_resource,
+            ResourceUpdate,
+        ),
+        ("DELETE", "/resources/{resource_id}"): (
+            resources_router.delete_resource,
+            None,
+        ),
     }
 
 
@@ -174,6 +187,7 @@ def _branch_of_resource(conn, template: str, path_params: dict[str, Any]) -> int
         "customer_id": _get_customer,
         "stay_id": _get_stay,
         "booking_id": _get_booking,
+        "resource_id": _get_resource,
     }
     for key, getter in lookups.items():
         if key in path_params:

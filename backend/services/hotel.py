@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import and_, or_, select
 
 from backend.helpers import _all, _get_branch, _one
-from backend.tables import branches, customers, floors, rooms, stays
+from backend.tables import branches, customers, floors, room_locks, rooms, stays
 
 
 STAY_STATUSES = ("upcoming", "check_in_pending", "checked_in", "check_out_pending", "checked_out")
@@ -89,6 +89,30 @@ def _room_view(row: dict[str, Any]) -> dict[str, Any]:
     data["facilities"] = data.get("facilities") or []
     data["packages"] = data.get("packages") or []
     return data
+
+
+def _room_lock_view(row: dict[str, Any]) -> dict[str, Any]:
+    return dict(row)
+
+
+def _active_locks_by_room(conn, room_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """Return the active lock (if any) for each room id."""
+    if not room_ids:
+        return {}
+    rows = _all(
+        conn.execute(
+            select(room_locks)
+            .where(
+                room_locks.c.room_id.in_(room_ids),
+                room_locks.c.released_at.is_(None),
+            )
+            .order_by(room_locks.c.id.desc())
+        )
+    )
+    locks: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        locks.setdefault(row["room_id"], _room_lock_view(row))
+    return locks
 
 
 def _room_conflicts(

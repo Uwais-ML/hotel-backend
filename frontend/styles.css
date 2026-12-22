@@ -143,8 +143,18 @@ th { color: #57606a; font-weight: 600; white-space: nowrap; }
 .warn-text { color: #9a6700; }
 .back-link { font-size: 13px; }
 
-/* Message */
-#message { padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+/* Message: a floating notice, so it stays on screen while the user scrolls */
+#message {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100;
+  max-width: min(420px, calc(100vw - 48px));
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  box-shadow: 0 6px 20px rgba(31, 35, 40, 0.2);
+}
 #message.error { background: #ffebe9; border: 1px solid #ff8182; }
 #message.ok { background: #dafbe1; border: 1px solid #4ac26b; }
 #message.info { background: #ddf4ff; border: 1px solid #54aeff; }
@@ -194,6 +204,7 @@ th { color: #57606a; font-weight: 600; white-space: nowrap; }
 .dot.available { background: #4ac26b; }
 .dot.occupied { background: #cf222e; }
 .dot.selected { background: #0969da; }
+.dot.locked { background: #9a6700; }
 .floor-block { margin-top: 16px; }
 .floor-head {
   display: flex;
@@ -228,6 +239,7 @@ th { color: #57606a; font-weight: 600; white-space: nowrap; }
 .room-tile.available { background: #f0fff4; border-color: #4ac26b; }
 .room-tile.occupied { background: #fff5f5; border-color: #ff8182; }
 .room-tile.selected { background: #ddf4ff; border-color: #0969da; box-shadow: inset 0 0 0 2px #0969da; }
+.room-tile.locked { background: #fff8c5; border-color: #d4a72c; }
 
 /* Room detail */
 .room-hero { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
@@ -266,10 +278,15 @@ th { color: #57606a; font-weight: 600; white-space: nowrap; }
   background: #fff;
 }
 .guest-fields { margin-top: 8px; }
+.guest-upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.guest-file-name { margin: 0; }
+.guest-ocr-status:empty { display: none; }
+.guest-ocr-status { margin: 6px 0 0; }
 .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #eaeef2; white-space: nowrap; display: inline-block; }
 .badge.pending { background: #fff8c5; }
 .badge.accepted { background: #dafbe1; }
 .badge.declined { background: #ffebe9; }
+.badge.locked { background: #fff8c5; }
 .badge.status-booked, .badge.status-upcoming { background: #ddf4ff; }
 .badge.status-check_in_pending, .badge.status-check_out_pending { background: #fff8c5; }
 .badge.status-checked_in, .badge.status-in_progress { background: #dafbe1; }

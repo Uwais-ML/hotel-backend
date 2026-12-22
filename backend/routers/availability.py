@@ -10,7 +10,12 @@ from sqlalchemy import func
 
 from backend.deps import require_permission
 from backend.helpers import _all, _get_branch, _require_branch_access
-from backend.services.hotel import _room_conflicts, _room_query, _room_view
+from backend.services.hotel import (
+    _active_locks_by_room,
+    _room_conflicts,
+    _room_query,
+    _room_view,
+)
 from backend.tables import floors, rooms
 from db.database import get_connection
 
@@ -41,13 +46,17 @@ def get_availability(
         conflicts = _room_conflicts(
             conn, [room["id"] for room in room_list], check_in_date, check_out_date
         )
+        locks = _active_locks_by_room(conn, [room["id"] for room in room_list])
 
     items: list[dict[str, Any]] = []
     available_rooms: list[int] = []
     for room in room_list:
         blockers = conflicts.get(room["id"], [])
+        lock = locks.get(room["id"])
         item = dict(room)
-        item["available"] = not blockers
+        item["locked"] = lock is not None
+        item["lock"] = lock
+        item["available"] = not blockers and lock is None
         item["booked_by"] = [
             {
                 "stay_id": blocker["id"],
@@ -71,6 +80,7 @@ def get_availability(
         "total_rooms": len(items),
         "available_count": len(available_rooms),
         "booked_count": len(items) - len(available_rooms),
+        "locked_count": sum(1 for item in items if item["locked"]),
         "available_rooms": available_rooms,
         "rooms": items,
     }

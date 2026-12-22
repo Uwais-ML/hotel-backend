@@ -9,6 +9,8 @@ import {
   el,
   formValues,
   hasAnyPermission,
+  isCeo,
+  formatWhen,
   showMessage,
   statusLabel,
   store,
@@ -142,13 +144,18 @@ function renderBoard() {
     const grid = el("div", "room-grid");
     for (const room of rooms) {
       const info = availabilityByRoom[room.id];
-      const occupied = info ? !info.available : false;
+      const locked = Boolean(info && info.locked);
+      const occupied = info ? !info.available && !locked : false;
       const guest = occupied && info.booked_by.length ? info.booked_by[0].customer_name : "";
+      let statusText = occupied ? "Occupied" + (guest ? " - " + guest : "") : "Available today";
+      if (locked) {
+        statusText = "Locked - " + lockOwner(info.lock);
+      }
       grid.append(
         tile(room, {
-          className: occupied ? "occupied" : "available",
-          dot: occupied ? "occupied" : "available",
-          statusText: occupied ? "Occupied" + (guest ? " - " + guest : "") : "Available today",
+          className: locked ? "locked" : occupied ? "occupied" : "available",
+          dot: locked ? "locked" : occupied ? "occupied" : "available",
+          statusText,
           onClick: () => {
             location.hash = "#/room/" + room.id;
           },
@@ -161,6 +168,11 @@ function renderBoard() {
   if (!shown) {
     board.innerHTML = '<p class="empty">No rooms match. A CEO can add floors, categories and rooms below.</p>';
   }
+}
+
+function lockOwner(lock) {
+  if (!lock) return "locked";
+  return lock.locked_by_type === "ceo" ? "CEO" : lock.locked_by_name || "employee";
 }
 
 function renderAdmin(layout) {
@@ -349,6 +361,13 @@ export async function showRoomDetail(roomId) {
     const { data: room } = await api("GET", "/rooms/" + roomId);
     currentRoom = room;
     const { data: history } = await api("GET", "/rooms/" + roomId + "/history");
+    let locks = { active: null, history: [] };
+    try {
+      const { data } = await api("GET", "/rooms/" + roomId + "/locks");
+      locks = data;
+    } catch {
+      locks = { active: null, history: [] };
+    }
     let todayInfo = null;
     try {
       const { data } = await api(
@@ -360,16 +379,29 @@ export async function showRoomDetail(roomId) {
     } catch {
       todayInfo = null;
     }
-    renderRoomDetail(room, history.history, todayInfo);
+    renderRoomDetail(room, history.history, todayInfo, locks);
   } catch (err) {
     container.innerHTML = "";
     showMessage(err.message, "error");
   }
 }
 
-function renderRoomDetail(room, history, todayInfo) {
+function canUnlock(activeLock) {
+  if (!activeLock) return false;
+  if (!hasAnyPermission("POST /rooms/{room_id}/unlock")) return false;
+  if (isCeo()) return true;
+  return (
+    activeLock.locked_by_type === "employee" &&
+    store.user &&
+    activeLock.locked_by_id === store.user.id
+  );
+}
+
+function renderRoomDetail(room, history, todayInfo, locks) {
   const container = $("room-detail");
   container.innerHTML = "";
+  const activeLock = (locks && locks.active) || null;
+  const lockHistory = (locks && locks.history) || [];
 
   const card = el("div", "card");
   const hero = el("div", "room-hero");
@@ -381,12 +413,24 @@ function renderRoomDetail(room, history, todayInfo) {
   );
   left.append(sub);
   const statusWrap = el("div", "actions");
-  if (todayInfo) {
+  if (activeLock) {
+    statusWrap.append(el("span", "badge locked", "Locked by " + lockOwner(activeLock)));
+  } else if (todayInfo) {
     const badge = el("span", "badge " + (todayInfo.available ? "accepted" : "declined"), todayInfo.available ? "Available today" : "Occupied today");
     statusWrap.append(badge);
     if (!todayInfo.available && todayInfo.booked_by.length) {
       statusWrap.append(el("span", "hint", "Guest: " + todayInfo.booked_by.map((b) => b.customer_name).join(", ")));
     }
+  }
+  const canLock = hasAnyPermission("POST /rooms/{room_id}/lock");
+  const canOverride = isCeo() && activeLock && activeLock.locked_by_type !== "ceo";
+  if (canLock && (!activeLock || canOverride)) {
+    statusWrap.append(
+      actionButton(canOverride ? "Lock room as CEO" : "Lock room", "", () => lockRoom(room))
+    );
+  }
+  if (canUnlock(activeLock)) {
+    statusWrap.append(actionButton("Unlock room", "danger", () => unlockRoom(room)));
   }
   if (canEditLayout()) {
     statusWrap.append(
@@ -426,6 +470,46 @@ function renderRoomDetail(room, history, todayInfo) {
 
   card.append(el("h3", "", "Notes"));
   card.append(el("p", room.notes ? "" : "hint", room.notes || "No notes."));
+
+  card.append(el("h3", "", "Room lock"));
+  if (activeLock) {
+    const lockInfo = el("div");
+    lockInfo.append(
+      el(
+        "p",
+        "",
+        "Locked by " + lockOwner(activeLock) +
+          (activeLock.locked_by_type === "ceo" ? " (CEO)" : " (employee)") +
+          " on " + formatWhen(activeLock.locked_at) +
+          (activeLock.reason ? ". Reason: " + activeLock.reason : ".")
+      )
+    );
+    if (activeLock.locked_by_type === "ceo") {
+      lockInfo.append(el("p", "hint", "Only a CEO can unlock this room."));
+    }
+    card.append(lockInfo);
+  } else {
+    card.append(el("p", "hint", "This room is not locked."));
+  }
+  if (lockHistory.length) {
+    const table = el("table");
+    table.innerHTML =
+      "<thead><tr><th>Locked by</th><th>Locked at</th><th>Reason</th><th>Released</th><th>Released by</th></tr></thead>";
+    const tbody = el("tbody");
+    for (const item of lockHistory) {
+      const tr = el("tr");
+      tr.append(
+        el("td", "", lockOwner(item) + (item.locked_by_type === "ceo" ? " (CEO)" : "")),
+        el("td", "", formatWhen(item.locked_at)),
+        el("td", "", item.reason || "-"),
+        el("td", "", item.released_at ? formatWhen(item.released_at) : "Still locked"),
+        el("td", "", item.released_at ? (item.released_by_type === "ceo" ? "CEO" : "Employee") + (item.release_note ? " - " + item.release_note : "") : "-")
+      );
+      tbody.append(tr);
+    }
+    table.append(tbody);
+    card.append(table);
+  }
   container.append(card);
 
   const historyCard = el("div", "card");
@@ -495,6 +579,32 @@ function renderHistoryTable(container, history) {
   }
   table.append(tbody);
   container.append(table);
+}
+
+async function lockRoom(room) {
+  const reason = window.prompt("Reason for locking room " + room.room_number + " (optional):", "");
+  if (reason === null) return;
+  try {
+    clearMessage();
+    const payload = reason.trim() ? { reason: reason.trim() } : {};
+    await api("POST", "/rooms/" + room.id + "/lock", payload);
+    showMessage("Room " + room.room_number + " locked.", "ok");
+    await showRoomDetail(room.id);
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
+}
+
+async function unlockRoom(room) {
+  if (!window.confirm("Unlock room " + room.room_number + "?")) return;
+  try {
+    clearMessage();
+    await api("POST", "/rooms/" + room.id + "/unlock", {});
+    showMessage("Room " + room.room_number + " unlocked.", "ok");
+    await showRoomDetail(room.id);
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
 }
 
 async function editRoom(room) {

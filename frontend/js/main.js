@@ -17,6 +17,7 @@ import { loadEmployees } from "./employees.js";
 import { loadCustomers } from "./customers.js";
 import { loadStays } from "./stays.js";
 import { loadRooms, showRoomDetail } from "./layout.js";
+import { loadResources } from "./resources.js";
 import { loadAvailability } from "./availability.js";
 import { loadBookings } from "./bookings.js";
 import { loadNotifications } from "./notifications.js";
@@ -29,6 +30,7 @@ const PAGE_TITLES = {
   branches: "Branches",
   rooms: "Rooms",
   room: "Room details",
+  resources: "Resources",
   "new-booking": "New booking",
   bookings: "Bookings",
   stays: "Stays",
@@ -44,6 +46,7 @@ const PAGE_LOADERS = {
   branches: () => loadBranches(),
   rooms: () => loadRooms(),
   room: (id) => showRoomDetail(id),
+  resources: () => loadResources(),
   "new-booking": () => loadAvailability(),
   bookings: () => loadBookings(),
   stays: () => loadStays(),
@@ -59,6 +62,7 @@ const PAGE_LOADERS = {
 const PAGE_PERMISSIONS = {
   branches: ["GET /branches"],
   rooms: ["GET /branches/{branch_id}/layout", "GET /rooms"],
+  resources: ["GET /resources"],
   "new-booking": ["GET /availability"],
   bookings: ["GET /bookings"],
   stays: ["GET /stays"],

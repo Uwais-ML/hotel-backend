@@ -16,6 +16,7 @@ from backend.tables import (
     customers,
     employees,
     floors,
+    resources,
     rooms,
     stays,
 )
@@ -72,6 +73,10 @@ def _get_room(conn, room_id: int) -> dict[str, Any] | None:
 
 def _get_booking(conn, booking_id: int) -> dict[str, Any] | None:
     return _one(conn.execute(select(bookings).where(bookings.c.id == booking_id)))
+
+
+def _get_resource(conn, resource_id: int) -> dict[str, Any] | None:
+    return _one(conn.execute(select(resources).where(resources.c.id == resource_id)))
 
 
 def _validate_model(model, raw: dict[str, Any] | None):

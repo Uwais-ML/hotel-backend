@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -12,6 +13,7 @@ from backend.helpers import (
     _get_branch,
     _get_ceo,
     _get_employee,
+    _get_resource,
     _is_ceo,
     _is_subset,
     _one,
@@ -23,14 +25,20 @@ from backend.models import (
     BranchUpdate,
     EmployeeChange,
     EmployeeUpdate,
+    ResourceChange,
     SalaryChange,
 )
 from backend.security import hash_password
-from backend.tables import branches, employees, notifications, tasks
+from backend.tables import branches, employees, notifications, resources, tasks
 from db.database import endpoint_matches, get_connection
 
 TASK_STATUSES = ("assigned", "in_progress", "submitted", "approved", "rejected")
-TASK_CHANGE_ACTIONS = ("update_salary", "update_employee", "update_branch")
+TASK_CHANGE_ACTIONS = (
+    "update_salary",
+    "update_employee",
+    "update_branch",
+    "update_resource",
+)
 
 
 def _get_task(conn, task_id: int) -> dict[str, Any] | None:
@@ -61,6 +69,66 @@ def _notify(
             message=message,
         )
     )
+
+
+def _create_task(
+    conn,
+    user: dict[str, Any],
+    title: str,
+    description: str | None,
+    assignee: dict[str, Any],
+    timer_minutes: int | None = None,
+) -> dict[str, Any]:
+    """Store a CEO task for one employee and notify the assignee."""
+    now = _utcnow()
+    due_at = (
+        now + timedelta(minutes=timer_minutes) if timer_minutes else None
+    )
+    history = [
+        {
+            "at": now.isoformat(),
+            "action": "created",
+            "by_type": "ceo",
+            "by_id": user["id"],
+            "by_name": user["name"],
+            "to_id": assignee["id"],
+            "to_name": assignee["name"],
+            "note": None,
+            "timer_minutes": timer_minutes,
+        }
+    ]
+    row = _one(
+        conn.execute(
+            insert(tasks)
+            .values(
+                title=title,
+                description=description,
+                branch_id=assignee["branch_id"],
+                created_by=user["id"],
+                assignee_id=assignee["id"],
+                given_by_type="ceo",
+                given_by_id=user["id"],
+                status="assigned",
+                timer_minutes=timer_minutes,
+                timer_set_at=now if due_at else None,
+                due_at=due_at,
+                history=history,
+                created_at=now,
+                updated_at=now,
+            )
+            .returning(tasks)
+        )
+    )
+    timer_text = f" Timer: {timer_minutes} minutes." if due_at else ""
+    _notify(
+        conn,
+        "employee",
+        assignee["id"],
+        row["id"],
+        "task_assigned",
+        f"{user['name']} (CEO) gave you the task '{row['title']}'.{timer_text}",
+    )
+    return row
 
 
 def _is_task_assignee(task: dict[str, Any], user: dict[str, Any]) -> bool:
@@ -212,6 +280,24 @@ def _validate_task_change(
         summary = f"Branch {branch['location']} (#{branch['id']}): " + ", ".join(parts)
         return {"changes": data}, summary
 
+    if action == "update_resource":
+        model = _validate_model(ResourceChange, raw)
+        resource = _get_resource(conn, model.resource_id)
+        if resource is None:
+            raise HTTPException(status_code=404, detail="Resource not found")
+        if resource["branch_id"] != task["branch_id"]:
+            raise HTTPException(
+                status_code=403,
+                detail="The change must be for a resource in the task's branch",
+            )
+        unit = f" {resource['unit']}" if resource.get("unit") else ""
+        old_quantity = resource.get("quantity") or 0
+        summary = (
+            f"Resource {resource['name']} (#{resource['id']}): "
+            f"{old_quantity}{unit} to {model.quantity}{unit}"
+        )
+        return {"resource_id": resource["id"], "quantity": model.quantity}, summary
+
     # update_employee
     model = _validate_model(EmployeeChange, raw)
     employee = _task_target_employee(conn, task, model.employee_id)
@@ -298,6 +384,12 @@ def _apply_task_change(conn, task: dict[str, Any]) -> None:
             update(employees)
             .where(employees.c.id == payload["employee_id"])
             .values(**payload["changes"])
+        )
+    elif action == "update_resource":
+        conn.execute(
+            update(resources)
+            .where(resources.c.id == payload["resource_id"])
+            .values(quantity=payload["quantity"], updated_at=_utcnow())
         )
 
 

@@ -49,6 +49,8 @@ backend/
     stays.py               Stay CRUD, check-in, check-out
     layout.py              Room categories, floors, rooms, bulk rooms, room
                            detail and searchable room history
+    locks.py               Room lock, unlock and lock history
+    resources.py           Branch inventory resources and the CEO refill task
     availability.py        Availability per branch and dates
     bookings.py            Bookings and Aadhaar extraction endpoint
     tasks.py               Task create, forward, timer, submit, approve, reject
@@ -78,7 +80,8 @@ frontend/
     customers.js           Customers page (with search)
     stays.js               Stays page (check-in / check-out)
     layout.js              Rooms page: room board, room detail page, room
-                           categories, floors, similar room add
+                           categories, floors, similar room add, room lock
+    resources.js           Resources page: branch inventory and refill task
     availability.js        New booking page: availability board and guests
     bookings.js            Bookings page
     notifications.js       Notifications page and unread badge
@@ -135,6 +138,37 @@ only through `db/database.py` and the table objects in `backend/tables.py`.
   fields, full `history` JSON list, timestamps.
 - `notifications`: for a user (`user_type` + `user_id`), optional task link,
   kind, message, read state.
+- `room_locks`: every lock of a room, who locked it (`ceo` or `employee`),
+  reason, time and who released it. A lock is active while `released_at` is
+  null.
+- `resources`: free inventory entries per branch (`name`, `quantity`,
+  optional `unit` and `notes`, update time).
+
+### Room locks
+
+- `POST /rooms/{room_id}/lock` and `POST /rooms/{room_id}/unlock` act at
+  once and are in `ticket_free`. They need the matching ticked endpoint.
+- The room row is locked (`FOR UPDATE`) during a lock change, so a CEO lock
+  and a manager lock do not both win.
+- One active lock per room. A manager cannot lock or unlock a room held by a
+  CEO lock. If a manager holds the lock and a CEO locks the room, the manager
+  lock is released and the CEO lock starts. Only the employee who made a lock
+  or a CEO can unlock it.
+- `availability` marks locked rooms as not available. `POST /bookings`
+  refuses locked rooms. Rooms include `active_lock`; `GET
+  /rooms/{room_id}/locks` returns the active lock and its history.
+
+### Resources and the fill task
+
+- `GET /resources?branch_id=` lists a branch inventory (non-CEO users see
+  only their own branch). `POST /resources`, `PATCH /resources/{resource_id}`
+  and `DELETE /resources/{resource_id}` are ticket-aware: a CEO acts at once,
+  a non-CEO write raises a ticket.
+- `POST /resources/{resource_id}/request` (CEO) makes a task for the branch
+  manager with the target quantity.
+- The task change action `update_resource` (`resource_id`, `quantity`) is
+  validated in `services/tasks.py` and applied only when the task giver
+  approves the task.
 
 ## 4. Authentication and permissions
 
@@ -282,6 +316,7 @@ proposed change, validated by `_validate_task_change`:
 | `update_salary` | `employee_id`, `new_salary` | Change one employee's salary |
 | `update_branch` | `location`, `normal_rooms_available`, `deluxe_rooms_available` | Change branch settings |
 | `update_employee` | `employee_id` + fields to change (`name`, `role`, `email`, `branch_id`, `manager_id`, `salary`) | Change employee details |
+| `update_resource` | `resource_id`, `quantity` | Change a resource quantity in the task branch |
 
 The branch must match the task branch (and for employee changes, the target
 employee must be in that branch). `_apply_task_change` is not called here. The

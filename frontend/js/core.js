@@ -12,14 +12,24 @@ export const store = {
 
 export const $ = (id) => document.getElementById(id);
 
+let messageTimer = null;
+
 export function showMessage(text, kind = "info") {
   const box = $("message");
+  if (!box) return;
   box.textContent = text;
   box.className = kind;
   box.classList.remove("hidden");
+  box.setAttribute("role", "status");
+  if (messageTimer) clearTimeout(messageTimer);
+  // Errors stay a little longer so the user can read them.
+  messageTimer = setTimeout(() => {
+    box.classList.add("hidden");
+  }, kind === "error" ? 8000 : 4500);
 }
 
 export function clearMessage() {
+  if (messageTimer) clearTimeout(messageTimer);
   $("message").classList.add("hidden");
 }
 

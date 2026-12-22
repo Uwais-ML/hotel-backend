@@ -113,14 +113,19 @@ function renderAvailability() {
       const tile = document.createElement("button");
       tile.type = "button";
       const selected = selectedRoomIds.has(room.id);
-      tile.className = "room-tile " + (room.available ? (selected ? "selected" : "available") : "occupied");
+      const locked = Boolean(room.locked);
+      const offClass = locked ? "locked" : "occupied";
+      tile.className = "room-tile " + (room.available ? (selected ? "selected" : "available") : offClass);
       tile.append(el("span", "tile-number", room.room_number));
       tile.append(el("span", "tile-type", room.room_type));
       const status = el("span", "tile-status");
-      const dot = el("i", "dot " + (room.available ? (selected ? "selected" : "available") : "occupied"));
+      const dot = el("i", "dot " + (room.available ? (selected ? "selected" : "available") : offClass));
       let text = room.available ? (selected ? "Selected" : "Free") : "Booked";
       if (!room.available && room.booked_by.length) {
         text = "Booked - " + room.booked_by[0].customer_name;
+      }
+      if (locked) {
+        text = "Locked - " + (room.lock.locked_by_type === "ceo" ? "CEO" : room.lock.locked_by_name);
       }
       status.append(dot, el("span", "", text));
       tile.append(status);
@@ -200,13 +205,19 @@ function addGuestRow() {
   );
   row.append(head);
 
-  const fileLabel = document.createElement("label");
-  fileLabel.textContent = "Aadhaar card image ";
+  const uploadWrap = document.createElement("div");
+  uploadWrap.className = "guest-upload";
   const fileInput = document.createElement("input");
   fileInput.type = "file";
   fileInput.accept = "image/*";
-  fileLabel.append(fileInput);
-  row.append(fileLabel);
+  fileInput.className = "hidden";
+  fileInput.setAttribute("aria-label", "Aadhaar card image");
+  const uploadBtn = actionButton("Upload Aadhaar card", "", () => fileInput.click());
+  const fileHint = document.createElement("span");
+  fileHint.className = "hint guest-file-name";
+  fileHint.textContent = "JPG, PNG or WEBP, up to 8 MB";
+  uploadWrap.append(uploadBtn, fileInput, fileHint);
+  row.append(uploadWrap);
 
   const status = document.createElement("div");
   status.className = "hint guest-ocr-status";
@@ -235,7 +246,23 @@ function addGuestRow() {
 
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files && fileInput.files[0];
+    // Clear the picker so choosing the same file again still starts an upload.
+    fileInput.value = "";
     if (!file) return;
+    fileHint.textContent = file.name;
+    const fail = (text) => {
+      status.className = "hint guest-ocr-status warn-text";
+      status.textContent = text;
+      showMessage(text, "error");
+    };
+    if (file.type && !file.type.startsWith("image/")) {
+      fail("Choose an image file (JPG, PNG or WEBP) of the Aadhaar card.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      fail("The image is too large. Use an image below 8 MB.");
+      return;
+    }
     status.className = "hint guest-ocr-status";
     status.textContent = "Reading the Aadhaar card...";
     try {
@@ -252,8 +279,7 @@ function addGuestRow() {
         status.textContent = data.message;
       }
     } catch (err) {
-      status.className = "hint guest-ocr-status warn-text";
-      status.textContent = "Could not read the card: " + err.message + " Please type the details yourself.";
+      fail("Could not read the card: " + err.message + " Please type the details yourself.");
     }
   });
 }

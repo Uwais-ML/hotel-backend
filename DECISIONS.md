@@ -161,3 +161,32 @@ Effect:
 
 Decision: use short, simple English in chat replies and docs. Say what was
 checked and what was not checked.
+
+## 10. Room locking: CEO lock beats manager lock
+
+Decision: rooms can be locked. A CEO lock always wins over a manager lock.
+
+Effect:
+- Locking and unlocking take effect at once; they do not need a ticket.
+- A manager can lock and unlock a room with the matching endpoint ticked.
+- A manager cannot change or remove a CEO lock, and cannot lock a room that
+the CEO locked.
+- When a CEO locks a room that a manager locked, the manager lock ends and
+the CEO lock takes its place. The lock table keeps the old lock as history.
+- A locked room is not available for new bookings and shows as locked on the
+room board, the room page and the booking board.
+
+## 11. Resources: a free table per branch
+
+Decision: the CEO can pick a branch and see the resources in its inventory.
+The CEO can add resources and ask the branch manager to fill something up.
+
+Effect:
+- Resources are free entries: a name, a quantity, an optional unit and notes,
+for each branch. The names are not fixed by code.
+- A CEO adds, edits and deletes resources at once. A non-CEO change raises a
+ticket.
+- The CEO can ask the branch manager to fill a resource up. This gives the
+manager a task with the target quantity.
+- The manager completes the task with a proposed new quantity. The quantity
+is applied only when the task giver (the CEO) approves it.
