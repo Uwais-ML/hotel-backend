@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from backend.deps import require_permission
 from backend.helpers import (
     _all,
+    _audit,
     _get_branch,
     _get_employee,
     _is_ceo,

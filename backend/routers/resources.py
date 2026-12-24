@@ -18,6 +18,7 @@ from sqlalchemy import delete, func, insert, select, update
 from backend.deps import require_permission
 from backend.helpers import (
     _all,
+    _audit,
     _get_branch,
     _get_employee,
     _get_resource,
@@ -124,6 +125,16 @@ def create_resource(
                 .returning(resources.c.id)
             )
         )
+        _audit(
+            conn,
+            user,
+            "create_resource",
+            "resource",
+            row["id"],
+            payload.branch_id,
+            None,
+            payload.model_dump(mode="json"),
+        )
         return _fetch_resource(conn, row["id"])
 
 
@@ -160,6 +171,16 @@ def update_resource(
         conn.execute(
             update(resources).where(resources.c.id == resource_id).values(**values)
         )
+        _audit(
+            conn,
+            user,
+            "update_resource",
+            "resource",
+            resource_id,
+            current["branch_id"],
+            dict(current),
+            values,
+        )
         return _fetch_resource(conn, resource_id)
 
 
@@ -179,6 +200,16 @@ def delete_resource(
             raise HTTPException(status_code=404, detail="Resource not found")
         _require_branch_access(user, current["branch_id"])
         conn.execute(delete(resources).where(resources.c.id == resource_id))
+        _audit(
+            conn,
+            user,
+            "delete_resource",
+            "resource",
+            resource_id,
+            current["branch_id"],
+            dict(current),
+            None,
+        )
     return {"deleted": True, "id": resource_id}
 
 
@@ -223,6 +254,16 @@ def request_resource_fill(
             description=description,
             assignee=manager,
             timer_minutes=payload.timer_minutes,
+        )
+        _audit(
+            conn,
+            user,
+            "request_resource_fill",
+            "resource",
+            resource["id"],
+            resource["branch_id"],
+            {"quantity": resource["quantity"]},
+            {"quantity": payload.quantity},
         )
         return {
             "resource_id": resource["id"],

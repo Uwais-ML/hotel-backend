@@ -8,17 +8,22 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, func, insert, update
+from sqlalchemy import delete, func, insert, select, update
 
 from backend.deps import require_permission
 from backend.helpers import (
     _all,
+    _audit,
+    _branch_today,
+    _get_branch,
     _get_customer,
+    _get_room,
     _get_stay,
     _is_ceo,
     _one,
     _require_branch_access,
 )
+from backend.services.hotel import _active_locks_by_room
 from backend.models import StayCreate, StayUpdate
 from backend.services.hotel import (
     STAY_STATUSES,
@@ -28,7 +33,7 @@ from backend.services.hotel import (
     _stay_view,
 )
 from backend.services.tickets import _clean_ticket, _ticket_gate
-from backend.tables import stays
+from backend.tables import rooms, stays
 from db.database import get_connection
 
 router = APIRouter()
@@ -56,7 +61,43 @@ def create_stay(
             )
         _require_branch_access(user, branch_id)
         data["branch_id"] = branch_id
+        room_id = data.get("room_id")
+        if room_id is not None:
+            room = _get_room(conn, room_id)
+            if room is None:
+                raise HTTPException(status_code=404, detail="Room not found")
+            if room["branch_id"] != branch_id:
+                raise HTTPException(
+                    status_code=400, detail="Room must belong to the stay branch"
+                )
+            locks = _active_locks_by_room(conn, [room_id])
+            if locks:
+                raise HTTPException(
+                    status_code=409, detail="This room is locked and cannot be used"
+                )
+            conflicts = _room_conflicts(
+                conn, [room_id], data["check_in_date"], data["check_out_date"]
+            )
+            if conflicts:
+                raise HTTPException(
+                    status_code=409,
+                    detail="This room already has another active stay in these dates",
+                )
+            if data.get("room_type") is None:
+                data["room_type"] = room["room_type"]
+            if data.get("room_number") is None:
+                data["room_number"] = room["room_number"]
         row = _one(conn.execute(insert(stays).values(**data).returning(stays)))
+        _audit(
+            conn,
+            user,
+            "create_stay",
+            "stay",
+            row["id"],
+            branch_id,
+            None,
+            dict(row),
+        )
         view = _fetch_stay_view(conn, row["id"])
     return view or _stay_view(row)
 
@@ -120,9 +161,14 @@ def update_stay(
         )
         if ticket is not None:
             return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
-        current = _get_stay(conn, stay_id)
-        if current is None:
+        locked_stay = _one(
+            conn.execute(
+                select(stays).where(stays.c.id == stay_id).with_for_update()
+            )
+        )
+        if locked_stay is None:
             raise HTTPException(status_code=404, detail="Stay not found")
+        current = locked_stay
         _require_branch_access(user, current["branch_id"])
         for key in ("check_in_date", "check_out_date"):
             if key in values and values[key] is None:
@@ -134,10 +180,20 @@ def update_stay(
                 status_code=400, detail="check_out_date must not be before check_in_date"
             )
         if current["room_id"] is not None:
+            _one(
+                conn.execute(
+                    select(rooms).where(rooms.c.id == current["room_id"]).with_for_update()
+                )
+            )
+            locks = _active_locks_by_room(conn, [current["room_id"]])
+            if locks:
+                raise HTTPException(
+                    status_code=409, detail="This room is locked and cannot be changed"
+                )
             conflicts = _room_conflicts(
                 conn, [current["room_id"]], new_in, new_out, exclude_stay_id=stay_id
             )
-            if conflicts and current["check_out_at"] is None:
+            if conflicts:
                 raise HTTPException(
                     status_code=409,
                     detail="This room already has another active stay in these dates",
@@ -148,6 +204,16 @@ def update_stay(
             conn.execute(
                 update(stays).where(stays.c.id == stay_id).values(**values).returning(stays)
             )
+        )
+        _audit(
+            conn,
+            user,
+            "update_stay",
+            "stay",
+            stay_id,
+            current["branch_id"],
+            dict(current),
+            dict(row) if row else None,
         )
         view = _fetch_stay_view(conn, stay_id)
     return view or _stay_view(row)
@@ -181,15 +247,21 @@ def check_in_stay(
     user: dict[str, Any] = Depends(require_permission),
     reason: str | None = None,
 ) -> Any:
-    today = date.today()
     with get_connection() as conn:
         ticket = _ticket_gate(conn, request, user, {}, reason)
         if ticket is not None:
             return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
-        current = _get_stay(conn, stay_id)
-        if current is None:
+        locked_stay = _one(
+            conn.execute(
+                select(stays).where(stays.c.id == stay_id).with_for_update()
+            )
+        )
+        if locked_stay is None:
             raise HTTPException(status_code=404, detail="Stay not found")
+        current = locked_stay
         _require_branch_access(user, current["branch_id"])
+        branch = _get_branch(conn, current["branch_id"])
+        today = _branch_today(branch)
         if current["check_out_at"] is not None:
             raise HTTPException(status_code=409, detail="This stay is already checked out")
         if current["check_in_at"] is not None:
@@ -207,6 +279,16 @@ def check_in_stay(
         conn.execute(
             update(stays).where(stays.c.id == stay_id).values(check_in_at=func.now())
         )
+        _audit(
+            conn,
+            user,
+            "check_in_stay",
+            "stay",
+            stay_id,
+            current["branch_id"],
+            dict(current),
+            {"check_in_at": "now"},
+        )
         view = _fetch_stay_view(conn, stay_id)
     return view
 
@@ -222,9 +304,14 @@ def check_out_stay(
         ticket = _ticket_gate(conn, request, user, {}, reason)
         if ticket is not None:
             return JSONResponse(status_code=202, content=jsonable_encoder(_clean_ticket(ticket)))
-        current = _get_stay(conn, stay_id)
-        if current is None:
+        locked_stay = _one(
+            conn.execute(
+                select(stays).where(stays.c.id == stay_id).with_for_update()
+            )
+        )
+        if locked_stay is None:
             raise HTTPException(status_code=404, detail="Stay not found")
+        current = locked_stay
         _require_branch_access(user, current["branch_id"])
         if current["check_out_at"] is not None:
             raise HTTPException(status_code=409, detail="This stay is already checked out")
@@ -232,6 +319,16 @@ def check_out_stay(
             raise HTTPException(status_code=400, detail="The guest has not checked in yet")
         conn.execute(
             update(stays).where(stays.c.id == stay_id).values(check_out_at=func.now())
+        )
+        _audit(
+            conn,
+            user,
+            "check_out_stay",
+            "stay",
+            stay_id,
+            current["branch_id"],
+            dict(current),
+            {"check_out_at": "now"},
         )
         view = _fetch_stay_view(conn, stay_id)
     return view

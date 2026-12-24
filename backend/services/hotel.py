@@ -140,13 +140,8 @@ def _room_conflicts(
         .where(
             stays.c.room_id.in_(room_ids),
             stays.c.check_out_at.is_(None),
-            or_(
-                and_(
-                    stays.c.check_in_date < check_out_date,
-                    stays.c.check_out_date > check_in_date,
-                ),
-                stays.c.check_in_at.is_not(None),
-            ),
+            stays.c.check_in_date < check_out_date,
+            stays.c.check_out_date > check_in_date,
         )
     )
     if exclude_stay_id is not None:

@@ -16,6 +16,7 @@ from sqlalchemy import insert, select, update
 from backend.deps import require_permission
 from backend.helpers import (
     _all,
+    _audit,
     _get_room,
     _is_ceo,
     _one,
@@ -136,6 +137,16 @@ def lock_room(
                 .returning(room_locks)
             )
         )
+        _audit(
+            conn,
+            user,
+            "lock_room",
+            "room",
+            room_id,
+            room["branch_id"],
+            None,
+            dict(row),
+        )
     return _room_lock_view(row)
 
 
@@ -181,5 +192,15 @@ def unlock_room(
                 )
                 .returning(room_locks)
             )
+        )
+        _audit(
+            conn,
+            user,
+            "unlock_room",
+            "room",
+            room_id,
+            room["branch_id"],
+            None,
+            dict(row),
         )
     return {"unlocked": True, "room_id": room_id, "lock": _room_lock_view(row)}

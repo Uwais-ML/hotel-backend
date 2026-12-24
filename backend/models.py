@@ -39,7 +39,22 @@ class BranchCreate(BaseModel):
     manager: BranchManagerCreate | None = None
     normal_rooms_available: int = Field(default=0, ge=0)
     deluxe_rooms_available: int = Field(default=0, ge=0)
+    timezone: str = Field(default="UTC", min_length=1, max_length=60)
     reason: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("timezone")
+    @classmethod
+    def clean_timezone(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Timezone cannot be empty")
+        try:
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(value)
+        except Exception:
+            raise ValueError("Unknown timezone")
+        return value
 
 
 class BranchUpdate(BaseModel):
@@ -47,7 +62,24 @@ class BranchUpdate(BaseModel):
     manager_id: int | None = None
     normal_rooms_available: int | None = Field(default=None, ge=0)
     deluxe_rooms_available: int | None = Field(default=None, ge=0)
+    timezone: str | None = Field(default=None, min_length=1, max_length=60)
     reason: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("timezone")
+    @classmethod
+    def clean_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Timezone cannot be empty")
+        try:
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(value)
+        except Exception:
+            raise ValueError("Unknown timezone")
+        return value
 
 
 class EmployeeCreate(BaseModel):

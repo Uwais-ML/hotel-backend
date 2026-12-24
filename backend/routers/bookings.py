@@ -13,6 +13,7 @@ from sqlalchemy import delete, insert, select, update
 from backend.deps import require_permission
 from backend.helpers import (
     _all,
+    _audit,
     _get_booking,
     _get_branch,
     _is_ceo,
@@ -162,6 +163,16 @@ def create_booking(
                     notes=data.get("notes"),
                 )
             )
+        _audit(
+            conn,
+            user,
+            "create_booking",
+            "booking",
+            booking["id"],
+            data["branch_id"],
+            None,
+            {"code": booking["code"], "room_ids": data["room_ids"]},
+        )
         return _booking_view(conn, booking)
 
 

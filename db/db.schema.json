@@ -46,6 +46,11 @@
           "type": "integer",
           "nullable": false,
           "default": 0
+        },
+        "timezone": {
+          "type": "varchar(60)",
+          "nullable": false,
+          "default": "UTC"
         }
       }
     },
@@ -663,6 +668,61 @@
           "default": "now"
         },
         "updated_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
+      }
+    },
+    "audit_log": {
+      "columns": {
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "branch_id": {
+          "type": "integer",
+          "nullable": true,
+          "references": "branches.id",
+          "ondelete": "SET NULL"
+        },
+        "user_type": {
+          "type": "varchar(10)",
+          "nullable": false
+        },
+        "user_id": {
+          "type": "integer",
+          "nullable": false
+        },
+        "action": {
+          "type": "varchar(80)",
+          "nullable": false
+        },
+        "target_type": {
+          "type": "varchar(40)",
+          "nullable": true
+        },
+        "target_id": {
+          "type": "integer",
+          "nullable": true
+        },
+        "before": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": {}
+        },
+        "after": {
+          "type": "jsonb",
+          "nullable": false,
+          "default": {}
+        },
+        "note": {
+          "type": "text",
+          "nullable": true
+        },
+        "created_at": {
           "type": "timestamp",
           "nullable": false,
           "default": "now"
