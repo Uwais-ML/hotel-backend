@@ -20,46 +20,48 @@
         <p class="hero-subtitle">Manage rooms, guests, staff access, and approvals from one quiet hospitality workspace.</p>
 
         <div class="hotel-illustration" aria-hidden="true">
-          <svg viewBox="0 0 420 220" width="420" height="220" style="width:100%;height:auto;display:block" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="20" y="196" width="380" height="4" rx="2" fill="currentColor" opacity="0.2"/>
+          <svg class="hotel-svg" viewBox="0 0 420 220" width="420" height="220" style="width:100%;height:auto;display:block" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="348" cy="44" r="18" class="svg-moon" fill="currentColor" opacity="0.22"/>
+            <rect x="20" y="196" width="380" height="4" rx="2" fill="currentColor" opacity="0.22"/>
             <!-- Left wing -->
             <rect x="44" y="96" width="96" height="100" rx="6" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5"/>
-            <rect x="62" y="116" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
-            <rect x="92" y="116" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
-            <rect x="62" y="150" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
-            <rect x="92" y="150" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
+            <rect class="win win-1" x="62" y="116" width="16" height="20" rx="3" fill="currentColor"/>
+            <rect class="win win-2" x="92" y="116" width="16" height="20" rx="3" fill="currentColor"/>
+            <rect class="win win-3" x="62" y="150" width="16" height="20" rx="3" fill="currentColor"/>
+            <rect class="win win-4" x="92" y="150" width="16" height="20" rx="3" fill="currentColor"/>
             <!-- Center tower -->
             <rect x="136" y="40" width="148" height="156" rx="8" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5"/>
             <rect x="174" y="26" width="72" height="14" rx="4" fill="currentColor" opacity="0.32"/>
-            <rect x="158" y="64" width="22" height="22" rx="4" fill="currentColor" opacity="0.45"/>
-            <rect x="199" y="64" width="22" height="22" rx="4" fill="currentColor" opacity="0.45"/>
-            <rect x="240" y="64" width="22" height="22" rx="4" fill="currentColor" opacity="0.45"/>
-            <rect x="158" y="102" width="22" height="22" rx="4" fill="currentColor" opacity="0.45"/>
-            <rect x="199" y="102" width="22" height="22" rx="4" fill="currentColor" opacity="0.22"/>
-            <rect x="240" y="102" width="22" height="22" rx="4" fill="currentColor" opacity="0.45"/>
-            <!-- Entrance -->
-            <path d="M188 196v-38a22 22 0 0 1 44 0v38" fill="currentColor" opacity="0.42"/>
-            <line x1="210" y1="158" x2="210" y2="196" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5"/>
+            <rect class="win win-2" x="158" y="64" width="22" height="22" rx="4" fill="currentColor"/>
+            <rect class="win win-5" x="199" y="64" width="22" height="22" rx="4" fill="currentColor"/>
+            <rect class="win win-1" x="240" y="64" width="22" height="22" rx="4" fill="currentColor"/>
+            <rect class="win win-4" x="158" y="102" width="22" height="22" rx="4" fill="currentColor"/>
+            <rect class="win win-3" x="199" y="102" width="22" height="22" rx="4" fill="currentColor"/>
+            <rect class="win win-5" x="240" y="102" width="22" height="22" rx="4" fill="currentColor"/>
+            <!-- Entrance awning -->
+            <rect x="178" y="148" width="64" height="8" rx="4" fill="currentColor" opacity="0.45"/>
+            <path d="M188 196v-36a22 22 0 0 1 44 0v36" class="win-door" fill="currentColor" opacity="0.5"/>
+            <line x1="210" y1="160" x2="210" y2="196" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/>
             <!-- Right wing -->
             <rect x="280" y="96" width="96" height="100" rx="6" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5"/>
-            <rect x="300" y="116" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
-            <rect x="330" y="116" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
-            <rect x="300" y="150" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
-            <rect x="330" y="150" width="16" height="20" rx="3" fill="currentColor" opacity="0.35"/>
+            <rect class="win win-3" x="300" y="116" width="16" height="20" rx="3" fill="currentColor"/>
+            <rect class="win win-1" x="330" y="116" width="16" height="20" rx="3" fill="currentColor"/>
+            <rect class="win win-5" x="300" y="150" width="16" height="20" rx="3" fill="currentColor"/>
+            <rect class="win win-2" x="330" y="150" width="16" height="20" rx="3" fill="currentColor"/>
           </svg>
         </div>
 
-        <div class="hero-pillars">
-          <div class="pillar"><strong>Multi-branch</strong><span>Isolated business workspaces</span></div>
-          <div class="pillar"><strong>Approval-first</strong><span>Tickets for employee writes</span></div>
-          <div class="pillar"><strong>Custom access</strong><span>Per-endpoint permissions</span></div>
-        </div>
+        <ul class="hero-list">
+          <li><strong>Separate workspaces</strong> — each hotel business keeps its own private data.</li>
+          <li><strong>CEO approval built in</strong> — staff changes wait for your review.</li>
+          <li><strong>Custom staff access</strong> — pick exactly which pages each person can use.</li>
+        </ul>
       </div>
 
       <div class="login-box">
         <div class="login-card-header">
-          <h2>Sign in</h2>
-          <p class="hint">Choose CEO or Employee access to continue.</p>
+          <h2 id="login-heading">Sign in</h2>
+          <p class="hint" id="login-subheading">Choose CEO or Employee access to continue.</p>
         </div>
 
         <div class="tabs" role="tablist" aria-label="Login type">
@@ -67,27 +69,28 @@
           <button type="button" data-login-tab="employee" class="tab" role="tab" aria-selected="false">Employee</button>
         </div>
 
-        <form id="ceo-login-form" class="login-form card">
+        <form id="ceo-login-form" class="login-form">
           <label>Name <input name="name" placeholder="e.g. Owais" autocomplete="username" required></label>
           <label>Password <input name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required></label>
           <button type="submit" class="btn-lg primary">Sign in as CEO</button>
         </form>
 
-        <form id="employee-login-form" class="login-form card hidden">
+        <form id="employee-login-form" class="login-form hidden">
           <label>Email <input name="email" type="email" placeholder="you@hotel.com" autocomplete="email" required></label>
           <label>Password <input name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required></label>
           <button type="submit" class="btn-lg primary">Sign in as Employee</button>
         </form>
 
-        <details class="card register-disclosure">
-          <summary>Register your business</summary>
-          <form id="ceo-register-form">
-            <label>Business name <input name="business_name" placeholder="e.g. Grand Central Hotels"></label>
-            <label>CEO name <input name="name" placeholder="Your name" required></label>
-            <label>Password <input name="password" type="password" placeholder="At least 4 characters" required minlength="4"></label>
-            <button type="submit" class="btn-lg primary">Create business account</button>
-          </form>
-        </details>
+        <div class="login-divider"><span>New to Hotel CRM?</span></div>
+        <button type="button" id="toggle-register-btn" class="btn-lg btn-register">Register your business</button>
+
+        <form id="ceo-register-form" class="login-form register-form hidden">
+          <label>Business name <input name="business_name" placeholder="e.g. Grand Central Hotels"></label>
+          <label>CEO name <input name="name" placeholder="Your name" required></label>
+          <label>Password <input name="password" type="password" placeholder="At least 4 characters" required minlength="4"></label>
+          <button type="submit" class="btn-lg primary">Create business account</button>
+          <button type="button" id="cancel-register-btn" class="btn-lg btn-quiet">Back to sign in</button>
+        </form>
       </div>
     </div>
   </section>
@@ -144,9 +147,9 @@
             <span data-icon="bell" class="ico"></span>
             <span id="header-bell-badge" class="bell-badge hidden"></span>
           </a>
-          <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle theme"></button>
-          <span id="who" class="user-chip"></span>
-          <button id="logout-btn" type="button" class="btn-subtle">Log out</button>
+          <button type="button" class="icon-btn desktop-only" data-theme-toggle aria-label="Toggle theme"></button>
+          <span id="who" class="user-chip desktop-only"></span>
+          <button id="logout-btn" type="button" class="btn-subtle desktop-only">Log out</button>
         </div>
       </header>
 
@@ -161,15 +164,12 @@
               <h2 id="welcome-heading">Welcome back</h2>
               <p id="welcome-subtitle" class="welcome-sub">Today's activity across your workspace.</p>
             </div>
-            <div class="welcome-actions">
-              <a class="btn-link primary" href="#/new-booking" data-requires="GET /availability">+ New booking</a>
-              <a class="btn-link ghost" href="#/rooms" data-requires="GET /branches/{branch_id}/layout,GET /rooms">Room board</a>
-            </div>
           </div>
 
           <div id="onboarding-card" class="card onboarding-card hidden"></div>
 
-          <div id="dashboard-stats" class="stat-grid"></div>
+          <div id="dashboard-stats" class="stat-grid primary-stats"></div>
+          <div id="dashboard-secondary-stats" class="secondary-stats-row hidden"></div>
 
           <div id="dashboard-quick-card" class="card">
             <div class="card-head">

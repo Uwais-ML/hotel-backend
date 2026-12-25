@@ -1,17 +1,54 @@
-// Dashboard: personalized welcome, 5-step setup checklist, real-data stats, and quick actions.
+// Dashboard: welcome hero, 5-step setup checklist, 4 primary stats (with occupancy ring),
+// and a compact secondary row. Warning colours appear only when something needs attention.
 // Never displays a permission error as zero. Never displays any token.
 
 import { $, api, el, hasAnyPermission, isCeo, showMessage, store, todayString } from "./core.js";
 import { icon } from "./icons.js";
 import { animateNumber, skeletonCards } from "./ui.js";
 
-function statCard(value, label, href, accentClass = "", suffix = "") {
+function statCard(value, label, href, accentClass = "accent-neutral", suffix = "") {
   const card = el("a", "stat-card " + accentClass);
   card.href = href;
   const valEl = el("div", "stat-value", "0");
   card.append(valEl, el("div", "stat-label", label));
   animateNumber(valEl, value, suffix);
   return card;
+}
+
+function occupancyRingCard(pct, occupied, total, href) {
+  const card = el("a", "stat-card stat-card-ring accent-primary");
+  card.href = href;
+
+  const wrapper = el("div", "progress-ring-wrapper");
+  const prog = document.createElement("progress");
+  prog.className = "progress-ring";
+  prog.max = 100;
+  prog.value = pct;
+  prog.setAttribute("aria-label", "Occupancy today");
+  prog.setAttribute("aria-valuetext", pct + "% occupied (" + occupied + " of " + total + " rooms)");
+  // Direct CSS var sync so Firefox/Safari animate/render cleanly without attr() type support.
+  prog.style.setProperty("--value", String(pct));
+
+  const center = el("div", "progress-ring-content", pct + "%");
+  center.setAttribute("aria-hidden", "true");
+  wrapper.append(prog, center);
+
+  const meta = el("div", "ring-meta");
+  meta.append(
+    el("div", "stat-label", "Occupancy today"),
+    el("div", "ring-sub", occupied + " of " + total + " rooms")
+  );
+  card.append(wrapper, meta);
+  return card;
+}
+
+function secondaryChip(value, label, href) {
+  const chip = el("a", "secondary-stat");
+  chip.href = href;
+  const val = el("strong", "", String(value));
+  const lbl = el("span", "", label);
+  chip.append(val, lbl);
+  return chip;
 }
 
 async function tryGet(path) {
@@ -30,18 +67,12 @@ function renderHero() {
   const user = store.user;
   if (!user) return;
   if (eyebrow) {
-    eyebrow.textContent = user.business_name || "Workspace Overview";
+    eyebrow.textContent = user.business_name || "Workspace";
   }
   heading.textContent = "Welcome back, " + user.name;
   sub.textContent = isCeo()
-    ? "Today's operations, occupancy, and pending approvals across your branches."
-    : "Role: " + user.role + (user.branch_id != null ? " · Branch " + user.branch_id : "");
-
-  // Hide hero quick-action links the user cannot access
-  document.querySelectorAll("#dashboard-hero [data-requires]").forEach((node) => {
-    const req = node.dataset.requires.split(",").map((s) => s.trim()).filter(Boolean);
-    node.classList.toggle("hidden", !isCeo() && !hasAnyPermission(...req));
-  });
+    ? "Today's operations and pending approvals."
+    : user.role + (user.branch_id != null ? " · Branch " + user.branch_id : "");
 }
 
 function renderQuickActions() {
@@ -68,13 +99,13 @@ function renderSetupChecklist({ branches, categories, floors, rooms, employees }
     {
       done: Boolean(branches && branches.length > 0),
       title: "Branch",
-      desc: "Create your first hotel location.",
+      desc: "Create your first location.",
       href: "#/branches",
     },
     {
       done: Boolean(categories && categories.length > 0),
       title: "Categories",
-      desc: "Define room types (e.g. Standard, Deluxe).",
+      desc: "Add room types.",
       href: "#/rooms",
     },
     {
@@ -86,13 +117,13 @@ function renderSetupChecklist({ branches, categories, floors, rooms, employees }
     {
       done: Boolean(rooms && rooms.length > 0),
       title: "Rooms",
-      desc: "Add rooms to build your room board.",
+      desc: "Build your room board.",
       href: "#/rooms",
     },
     {
       done: Boolean(employees && employees.length > 0),
       title: "Staff",
-      desc: "Add staff and tick endpoint access.",
+      desc: "Invite staff and set access.",
       href: "#/employees",
     },
   ];
@@ -105,8 +136,8 @@ function renderSetupChecklist({ branches, categories, floors, rooms, employees }
   box.innerHTML = "";
   const head = el("div", "onboarding-head");
   head.append(
-    el("h2", "", "Workspace setup"),
-    el("span", "onboarding-count", completed + " / " + steps.length + " complete")
+    el("h2", "", "Finish setting up your hotel"),
+    el("span", "onboarding-count", completed + " / " + steps.length + " done")
   );
   const progress = el("progress", "setup-progress");
   progress.max = steps.length;
@@ -131,9 +162,14 @@ function renderSetupChecklist({ branches, categories, floors, rooms, employees }
 export async function loadDashboard() {
   renderHero();
   renderQuickActions();
-  const container = $("dashboard-stats");
-  container.innerHTML = "";
-  container.append(skeletonCards(4));
+  const primary = $("dashboard-stats");
+  const secondary = $("dashboard-secondary-stats");
+  primary.innerHTML = "";
+  primary.append(skeletonCards(4));
+  if (secondary) {
+    secondary.innerHTML = "";
+    secondary.classList.add("hidden");
+  }
 
   try {
     const canBranches = hasAnyPermission("GET /branches");
@@ -161,19 +197,20 @@ export async function loadDashboard() {
 
     renderSetupChecklist({ branches, categories, floors, rooms, employees });
 
-    container.innerHTML = "";
+    primary.innerHTML = "";
 
-    // Today's arrivals & departures (only if stays API succeeded)
+    // 1 & 2: Arrivals & Departures (warning colour ONLY when > 0)
     if (Array.isArray(stays)) {
       const arrivals = stays.filter((s) => s.can_check_in || s.status === "check_in_pending").length;
       const departures = stays.filter((s) => s.can_check_out || s.status === "check_out_pending").length;
-      container.append(
-        statCard(arrivals, "Arrivals today", "#/stays", "accent-warning"),
-        statCard(departures, "Departures today", "#/stays", "accent-info")
+      primary.append(
+        statCard(arrivals, "Arrivals today", "#/stays", arrivals > 0 ? "accent-warning" : "accent-neutral"),
+        statCard(departures, "Departures today", "#/stays", departures > 0 ? "accent-warning" : "accent-neutral")
       );
     }
 
-    // Occupancy & free rooms (only when rooms + availability succeed)
+    // 3: Occupancy ring using real availability data
+    let freeRoomsCount = null;
     if (Array.isArray(rooms) && Array.isArray(branches) && branches.length > 0 && canAvailability) {
       const checkIn = todayString(0);
       const checkOut = todayString(1);
@@ -195,41 +232,49 @@ export async function loadDashboard() {
       if (allOk && totalRoomsChecked > 0) {
         const occupied = Math.max(0, totalRoomsChecked - availableTotal);
         const pct = Math.round((occupied / totalRoomsChecked) * 100);
-        container.append(
-          statCard(pct, "Occupancy today", "#/rooms", "accent-primary", "%"),
-          statCard(availableTotal, "Free rooms today", "#/rooms", "accent-success")
-        );
+        freeRoomsCount = availableTotal;
+        primary.append(occupancyRingCard(pct, occupied, totalRoomsChecked, "#/rooms"));
       }
     }
 
-    // Pending approvals & tasks (only if API succeeded)
+    // 4: Pending approvals (warning/danger colour ONLY when > 0)
     if (Array.isArray(tickets)) {
       const pending = tickets.filter((t) => t.status === "pending" && !t.expired).length;
-      container.append(
-        statCard(pending, isCeo() ? "Pending approvals" : "My pending tickets", "#/tickets", "accent-danger")
+      primary.append(
+        statCard(
+          pending,
+          isCeo() ? "Pending approvals" : "My pending tickets",
+          "#/tickets",
+          pending > 0 ? "accent-warning" : "accent-neutral"
+        )
       );
     }
 
-    if (Array.isArray(tasks)) {
-      const waitingTasks = tasks.filter((t) => t.can_review || t.can_submit).length;
-      container.append(statCard(waitingTasks, "Tasks needing action", "#/tasks", "accent-info"));
+    // Compact secondary row
+    if (secondary) {
+      if (freeRoomsCount !== null) {
+        secondary.append(secondaryChip(freeRoomsCount, "free rooms today", "#/rooms"));
+      }
+      if (Array.isArray(tasks)) {
+        const waitingTasks = tasks.filter((t) => t.can_review || t.can_submit).length;
+        secondary.append(secondaryChip(waitingTasks, "tasks needing action", "#/tasks"));
+      }
+      if (Array.isArray(branches)) {
+        secondary.append(secondaryChip(branches.length, "branches", "#/branches"));
+      }
+      if (Array.isArray(rooms)) {
+        secondary.append(secondaryChip(rooms.length, "total rooms", "#/rooms"));
+      }
+      secondary.classList.toggle("hidden", secondary.children.length === 0);
     }
 
-    if (Array.isArray(branches)) {
-      container.append(statCard(branches.length, "Branches", "#/branches", "accent-neutral"));
-    }
-
-    if (Array.isArray(rooms)) {
-      container.append(statCard(rooms.length, "Total rooms", "#/rooms", "accent-neutral"));
-    }
-
-    if (!container.children.length) {
-      container.append(
+    if (!primary.children.length && (!secondary || !secondary.children.length)) {
+      primary.append(
         el("p", "empty", "No summary cards are available for your current access level.")
       );
     }
   } catch (err) {
-    container.innerHTML = "";
+    primary.innerHTML = "";
     showMessage(err.message, "error");
   }
 }

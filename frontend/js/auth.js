@@ -49,10 +49,41 @@ document.querySelectorAll("[data-login-tab]").forEach((tab) => {
       t.classList.toggle("active", active);
       t.setAttribute("aria-selected", String(active));
     });
+    $("ceo-register-form").classList.add("hidden");
+    $("toggle-register-btn").classList.remove("hidden");
+    const div = document.querySelector(".login-divider");
+    if (div) div.classList.remove("hidden");
+    $("login-heading").textContent = "Sign in";
+    $("login-subheading").textContent = "Choose CEO or Employee access to continue.";
     $("ceo-login-form").classList.toggle("hidden", target !== "ceo");
     $("employee-login-form").classList.toggle("hidden", target !== "employee");
   });
 });
+
+function setRegisterMode(open) {
+  $("ceo-register-form").classList.toggle("hidden", !open);
+  $("toggle-register-btn").classList.toggle("hidden", open);
+  const div = document.querySelector(".login-divider");
+  if (div) div.classList.toggle("hidden", open);
+  const tabs = document.querySelector(".tabs");
+  if (tabs) tabs.classList.toggle("hidden", open);
+  if (open) {
+    $("ceo-login-form").classList.add("hidden");
+    $("employee-login-form").classList.add("hidden");
+    $("login-heading").textContent = "Register your business";
+    $("login-subheading").textContent = "Create your own private hotel workspace.";
+  } else {
+    $("login-heading").textContent = "Sign in";
+    $("login-subheading").textContent = "Choose CEO or Employee access to continue.";
+    const activeTab = document.querySelector("[data-login-tab].active");
+    const target = activeTab ? activeTab.dataset.loginTab : "ceo";
+    $("ceo-login-form").classList.toggle("hidden", target !== "ceo");
+    $("employee-login-form").classList.toggle("hidden", target !== "employee");
+  }
+}
+
+$("toggle-register-btn").addEventListener("click", () => setRegisterMode(true));
+$("cancel-register-btn").addEventListener("click", () => setRegisterMode(false));
 
 async function doLogin(path, payload) {
   try {
@@ -91,6 +122,7 @@ $("ceo-register-form").addEventListener("submit", async (e) => {
     if (!payload.business_name) delete payload.business_name;
     const { data } = await api("POST", "/ceos/register", payload);
     e.target.reset();
+    setRegisterMode(false);
     showMessage(
       "Business \"" + (data.business_name || data.name) + "\" registered. You can sign in now.",
       "ok"

@@ -14,7 +14,7 @@ import {
 } from "./core.js";
 import { logout, startAuth } from "./auth.js";
 import { hydrateIcons, icon } from "./icons.js";
-import { closeDrawer, initTheme, openDrawer } from "./ui.js";
+import { closeDrawer, initTheme, openDrawer, toggleTheme } from "./ui.js";
 import { loadBranches } from "./branches.js";
 import { loadEmployees } from "./employees.js";
 import { loadCustomers } from "./customers.js";
@@ -132,6 +132,16 @@ function renderMobileBottomNav(activePage) {
     notif.append(icon("bell"), el("span", "", "Notifications"));
     notif.addEventListener("click", closeDrawer);
     body.append(notif);
+
+    const themeBtn = el("button", "more-nav-link");
+    themeBtn.type = "button";
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    themeBtn.append(icon(isDark ? "sun" : "moon"), el("span", "", isDark ? "Light theme" : "Dark theme"));
+    themeBtn.addEventListener("click", () => {
+      toggleTheme();
+      closeDrawer();
+    });
+    body.append(themeBtn);
 
     const outBtn = el("button", "more-nav-link danger");
     outBtn.type = "button";
