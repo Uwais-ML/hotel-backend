@@ -1,6 +1,6 @@
 import { $, actionButton, addOptionalNumber, cell, clearMessage, formValues, isCeo, showMessage, store, submitChange, api } from "./core.js";
 import { populateManagerSelect } from "./tasks.js";
-import { loadPermissionOptions, renderPermissionPicker } from "./permissions.js";
+import { loadPermissionOptions, renderPermissionPicker, summarizePermissions } from "./permissions.js";
 
 let employeePicker = null;
 
@@ -28,9 +28,7 @@ export async function loadEmployees() {
     const tbody = document.createElement("tbody");
     for (const emp of data) {
       const tr = document.createElement("tr");
-      const access = (emp.permissions || []).length
-        ? (emp.permissions || []).join(", ")
-        : "No access yet";
+      const access = summarizePermissions(emp.permissions);
       tr.append(
         cell(emp.id), cell(emp.name), cell(emp.email), cell(emp.role), cell(emp.salary),
         cell(emp.branch_id), cell(emp.manager_id == null ? "None" : emp.manager_id),
