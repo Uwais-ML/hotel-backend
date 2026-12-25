@@ -1,9 +1,10 @@
-// App start: sidebar routes, one page at a time, and data refresh handlers.
+// App start: grouped sidebar, mobile bottom nav (<=4 + More), hash router, and refresh.
 
 import {
   $,
   canManage,
   clearMessage,
+  el,
   hasAnyPermission,
   isCeo,
   setRefreshHandler,
@@ -12,6 +13,8 @@ import {
   store,
 } from "./core.js";
 import { logout, startAuth } from "./auth.js";
+import { hydrateIcons, icon } from "./icons.js";
+import { closeDrawer, initTheme, openDrawer } from "./ui.js";
 import { loadBranches } from "./branches.js";
 import { loadEmployees } from "./employees.js";
 import { loadCustomers } from "./customers.js";
@@ -57,8 +60,6 @@ const PAGE_LOADERS = {
   notifications: () => loadNotifications(),
 };
 
-// Pages need at least one of these endpoint permissions. Dashboard, tickets
-// and notifications are always open.
 const PAGE_PERMISSIONS = {
   branches: ["GET /branches"],
   rooms: ["GET /branches/{branch_id}/layout", "GET /rooms"],
@@ -71,7 +72,21 @@ const PAGE_PERMISSIONS = {
   tasks: ["GET /tasks"],
 };
 
-function canSeePage(name) {
+const BOTTOM_NAV_ORDER = [
+  { page: "dashboard", label: "Home", iconName: "dashboard" },
+  { page: "rooms", label: "Rooms", iconName: "bed" },
+  { page: "stays", label: "Stays", iconName: "key" },
+  { page: "new-booking", label: "Book", iconName: "plus" },
+  { page: "bookings", label: "Bookings", iconName: "calendar" },
+  { page: "tasks", label: "Tasks", iconName: "task" },
+  { page: "tickets", label: "Tickets", iconName: "ticket" },
+  { page: "branches", label: "Branches", iconName: "branch" },
+  { page: "resources", label: "Stock", iconName: "box" },
+  { page: "customers", label: "Guests", iconName: "users" },
+  { page: "employees", label: "Team", iconName: "badge" },
+];
+
+export function canSeePage(name) {
   if (isCeo()) return true;
   const needed = PAGE_PERMISSIONS[name];
   if (!needed) return true;
@@ -84,13 +99,80 @@ function parseHash() {
   return { name: name || "dashboard", id };
 }
 
+function renderMobileBottomNav(activePage) {
+  const nav = $("mobile-bottom-nav");
+  if (!nav) return;
+  nav.innerHTML = "";
+
+  const permitted = BOTTOM_NAV_ORDER.filter((item) => canSeePage(item.page));
+  const primary = permitted.slice(0, 4);
+  for (const item of primary) {
+    const a = el("a", "bnav-item" + (activePage === item.page ? " active" : ""));
+    a.href = "#/" + item.page;
+    a.dataset.page = item.page;
+    a.append(icon(item.iconName), el("span", "", item.label));
+    nav.append(a);
+  }
+
+  const moreBtn = el("button", "bnav-item");
+  moreBtn.type = "button";
+  moreBtn.setAttribute("aria-label", "More navigation");
+  moreBtn.append(icon("more"), el("span", "", "More"));
+  moreBtn.addEventListener("click", () => {
+    const body = el("div", "more-nav-list");
+    for (const item of permitted) {
+      const a = el("a", "more-nav-link" + (activePage === item.page ? " active" : ""));
+      a.href = "#/" + item.page;
+      a.append(icon(item.iconName), el("span", "", PAGE_TITLES[item.page] || item.label));
+      a.addEventListener("click", closeDrawer);
+      body.append(a);
+    }
+    const notif = el("a", "more-nav-link" + (activePage === "notifications" ? " active" : ""));
+    notif.href = "#/notifications";
+    notif.append(icon("bell"), el("span", "", "Notifications"));
+    notif.addEventListener("click", closeDrawer);
+    body.append(notif);
+
+    const outBtn = el("button", "more-nav-link danger");
+    outBtn.type = "button";
+    outBtn.append(icon("logout"), el("span", "", "Log out"));
+    outBtn.addEventListener("click", () => {
+      closeDrawer();
+      logout();
+    });
+    body.append(outBtn);
+    openDrawer({ title: "Menu", bodyNode: body });
+  });
+  nav.append(moreBtn);
+}
+
 function applyRoleVisibility() {
   document.querySelectorAll("#main-nav a[data-page]").forEach((link) => {
     link.classList.toggle("hidden", !canSeePage(link.dataset.page));
   });
+  // Hide empty nav group headings when a restricted employee cannot see any item in a group.
+  document.querySelectorAll("#main-nav .nav-group").forEach((group) => {
+    const visibleLinks = group.querySelectorAll("a[data-page]:not(.hidden)");
+    group.classList.toggle("hidden", visibleLinks.length === 0);
+  });
   document.querySelectorAll("[data-ceo]").forEach((node) => {
     node.classList.toggle("hidden", !isCeo());
   });
+  const active = parseHash().name;
+  renderMobileBottomNav(active === "room" ? "rooms" : active);
+}
+
+function syncHeaderBell() {
+  const navUnread = $("nav-unread");
+  const headerBadge = $("header-bell-badge");
+  if (!navUnread || !headerBadge) return;
+  const copy = () => {
+    headerBadge.textContent = navUnread.textContent;
+    headerBadge.classList.toggle("hidden", navUnread.classList.contains("hidden") || !navUnread.textContent.trim());
+  };
+  copy();
+  const observer = new MutationObserver(copy);
+  observer.observe(navUnread, { childList: true, characterData: true, attributes: true, subtree: true });
 }
 
 let routeQueue = Promise.resolve();
@@ -120,6 +202,7 @@ async function showCurrentPage() {
   document.querySelectorAll("#main-nav a").forEach((link) => {
     link.classList.toggle("active", link.dataset.page === navPage);
   });
+  renderMobileBottomNav(navPage);
   $("page-title").textContent = PAGE_TITLES[name] || "Hotel CRM";
   try {
     await PAGE_LOADERS[name](id);
@@ -155,11 +238,17 @@ window.addEventListener("hashchange", () => {
   queueRoute();
 });
 
-$("refresh-btn").addEventListener("click", () => {
-  clearMessage();
-  refreshAll();
-});
+const refreshBtn = $("refresh-btn");
+if (refreshBtn) {
+  refreshBtn.addEventListener("click", () => {
+    clearMessage();
+    refreshAll();
+  });
+}
 
+initTheme();
+hydrateIcons();
+syncHeaderBell();
 setRefreshHandler(refreshAll);
 setUnauthorizedHandler(logout);
 startAuth();

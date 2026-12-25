@@ -1,4 +1,4 @@
-// Login, logout and the first screen shown after login.
+// Login, logout, business registration and session restore.
 
 import {
   $,
@@ -25,8 +25,12 @@ export function renderAuth() {
   $("app-shell").classList.toggle("hidden", !loggedIn);
   if (loggedIn) {
     const user = store.user;
-    const branch = user.branch_id != null ? " (branch " + user.branch_id + ")" : "";
-    $("who").textContent = user.name + " - " + user.role + branch;
+    const branch = user.branch_id != null ? " · Branch " + user.branch_id : "";
+    $("who").textContent = user.name + " (" + user.role + branch + ")";
+    const bizEl = $("header-business-name");
+    if (bizEl) {
+      bizEl.textContent = user.business_name || "Hotel CRM";
+    }
     defaultDates();
     if (!location.hash) location.hash = "#/dashboard";
     refreshApp();
@@ -40,9 +44,11 @@ $("logout-btn").addEventListener("click", logout);
 document.querySelectorAll("[data-login-tab]").forEach((tab) => {
   tab.addEventListener("click", () => {
     const target = tab.dataset.loginTab;
-    document.querySelectorAll("[data-login-tab]").forEach((t) =>
-      t.classList.toggle("active", t === tab)
-    );
+    document.querySelectorAll("[data-login-tab]").forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", String(active));
+    });
     $("ceo-login-form").classList.toggle("hidden", target !== "ceo");
     $("employee-login-form").classList.toggle("hidden", target !== "employee");
   });
@@ -54,7 +60,7 @@ async function doLogin(path, payload) {
     const { data } = await api("POST", path, payload);
     saveSession(data);
     renderAuth();
-    showMessage("Logged in as " + data.name + ".", "ok");
+    showMessage("Welcome back, " + data.name + ".", "ok");
   } catch (err) {
     showMessage(err.message, "error");
   }
@@ -81,9 +87,14 @@ $("employee-login-form").addEventListener("submit", (e) => {
 $("ceo-register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const { data } = await api("POST", "/ceos/register", readForm(e.target));
+    const payload = readForm(e.target);
+    if (!payload.business_name) delete payload.business_name;
+    const { data } = await api("POST", "/ceos/register", payload);
     e.target.reset();
-    showMessage("CEO " + data.name + " created. You can log in now.", "ok");
+    showMessage(
+      "Business \"" + (data.business_name || data.name) + "\" registered. You can sign in now.",
+      "ok"
+    );
   } catch (err) {
     showMessage(err.message, "error");
   }
@@ -99,6 +110,8 @@ export function startAuth() {
         role: data.role,
         user_type: data.user_type,
         branch_id: data.branch_id,
+        business_id: data.business_id,
+        business_name: data.business_name,
         permissions: data.user_type === "ceo" ? ["*"] : data.permissions || [],
       });
       renderAuth();

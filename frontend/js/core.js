@@ -50,6 +50,8 @@ export function saveSession(data) {
     role: data.role,
     user_type: data.user_type,
     branch_id: data.branch_id,
+    business_id: data.business_id,
+    business_name: data.business_name,
     permissions: data.user_type === "ceo" ? ["*"] : data.permissions || [],
   });
 }

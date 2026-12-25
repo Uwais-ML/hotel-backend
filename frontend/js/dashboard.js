@@ -1,11 +1,16 @@
-// Dashboard: one-page summary with links to the other pages.
+// Dashboard: personalized welcome, 5-step setup checklist, real-data stats, and quick actions.
+// Never displays a permission error as zero. Never displays any token.
 
 import { $, api, el, hasAnyPermission, isCeo, showMessage, store, todayString } from "./core.js";
+import { icon } from "./icons.js";
+import { animateNumber, skeletonCards } from "./ui.js";
 
-function statCard(value, label, href) {
-  const card = el("a", "stat-card");
+function statCard(value, label, href, accentClass = "", suffix = "") {
+  const card = el("a", "stat-card " + accentClass);
   card.href = href;
-  card.append(el("div", "stat-value", String(value)), el("div", "stat-label", label));
+  const valEl = el("div", "stat-value", "0");
+  card.append(valEl, el("div", "stat-label", label));
+  animateNumber(valEl, value, suffix);
   return card;
 }
 
@@ -17,61 +22,214 @@ async function tryGet(path) {
   }
 }
 
+function renderHero() {
+  const eyebrow = $("welcome-eyebrow");
+  const heading = $("welcome-heading");
+  const sub = $("welcome-subtitle");
+  if (!heading || !sub) return;
+  const user = store.user;
+  if (!user) return;
+  if (eyebrow) {
+    eyebrow.textContent = user.business_name || "Workspace Overview";
+  }
+  heading.textContent = "Welcome back, " + user.name;
+  sub.textContent = isCeo()
+    ? "Today's operations, occupancy, and pending approvals across your branches."
+    : "Role: " + user.role + (user.branch_id != null ? " · Branch " + user.branch_id : "");
+
+  // Hide hero quick-action links the user cannot access
+  document.querySelectorAll("#dashboard-hero [data-requires]").forEach((node) => {
+    const req = node.dataset.requires.split(",").map((s) => s.trim()).filter(Boolean);
+    node.classList.toggle("hidden", !isCeo() && !hasAnyPermission(...req));
+  });
+}
+
+function renderQuickActions() {
+  const section = $("dashboard-quick-card");
+  if (!section) return;
+  let visible = 0;
+  section.querySelectorAll(".quick-link[data-requires]").forEach((node) => {
+    const req = node.dataset.requires.split(",").map((s) => s.trim()).filter(Boolean);
+    const allowed = isCeo() || hasAnyPermission(...req);
+    node.classList.toggle("hidden", !allowed);
+    if (allowed) visible += 1;
+  });
+  section.classList.toggle("hidden", visible === 0);
+}
+
+function renderSetupChecklist({ branches, categories, floors, rooms, employees }) {
+  const box = $("onboarding-card");
+  if (!box) return;
+  if (!isCeo()) {
+    box.classList.add("hidden");
+    return;
+  }
+  const steps = [
+    {
+      done: Boolean(branches && branches.length > 0),
+      title: "Branch",
+      desc: "Create your first hotel location.",
+      href: "#/branches",
+    },
+    {
+      done: Boolean(categories && categories.length > 0),
+      title: "Categories",
+      desc: "Define room types (e.g. Standard, Deluxe).",
+      href: "#/rooms",
+    },
+    {
+      done: Boolean(floors && floors.length > 0),
+      title: "Floors",
+      desc: "Add floors to your branch.",
+      href: "#/rooms",
+    },
+    {
+      done: Boolean(rooms && rooms.length > 0),
+      title: "Rooms",
+      desc: "Add rooms to build your room board.",
+      href: "#/rooms",
+    },
+    {
+      done: Boolean(employees && employees.length > 0),
+      title: "Staff",
+      desc: "Add staff and tick endpoint access.",
+      href: "#/employees",
+    },
+  ];
+  const completed = steps.filter((s) => s.done).length;
+  if (completed === steps.length) {
+    box.classList.add("hidden");
+    return;
+  }
+
+  box.innerHTML = "";
+  const head = el("div", "onboarding-head");
+  head.append(
+    el("h2", "", "Workspace setup"),
+    el("span", "onboarding-count", completed + " / " + steps.length + " complete")
+  );
+  const progress = el("progress", "setup-progress");
+  progress.max = steps.length;
+  progress.value = completed;
+  progress.setAttribute("aria-label", "Setup progress");
+
+  const grid = el("div", "setup-steps");
+  for (const step of steps) {
+    const link = el("a", "setup-step" + (step.done ? " done" : ""));
+    link.href = step.href;
+    const check = el("span", "setup-check");
+    check.append(icon(step.done ? "check" : "arrowRight"));
+    const copy = el("div");
+    copy.append(el("strong", "", step.title), el("span", "", step.desc));
+    link.append(check, copy);
+    grid.append(link);
+  }
+  box.append(head, progress, grid);
+  box.classList.remove("hidden");
+}
+
 export async function loadDashboard() {
+  renderHero();
+  renderQuickActions();
   const container = $("dashboard-stats");
   container.innerHTML = "";
-  try {
-    const branches = hasAnyPermission("GET /branches") ? await tryGet("/branches") : null;
-    const rooms = hasAnyPermission("GET /rooms") ? await tryGet("/rooms") : null;
-    const stays = hasAnyPermission("GET /stays") ? await tryGet("/stays") : null;
-    const tasks = hasAnyPermission("GET /tasks") ? await tryGet("/tasks") : null;
+  container.append(skeletonCards(4));
 
-    if (branches) {
-      container.append(statCard(branches.length, "Branches", "#/branches"));
+  try {
+    const canBranches = hasAnyPermission("GET /branches");
+    const canRooms = hasAnyPermission("GET /rooms");
+    const canStays = hasAnyPermission("GET /stays");
+    const canTasks = hasAnyPermission("GET /tasks");
+    const canEmployees = hasAnyPermission("GET /employees");
+    const canFloors = hasAnyPermission("GET /floors");
+    const canAvailability = hasAnyPermission("GET /availability");
+
+    const [branches, rooms, stays, tasks, employees, floors, tickets] = await Promise.all([
+      canBranches ? tryGet("/branches") : Promise.resolve(null),
+      canRooms ? tryGet("/rooms") : Promise.resolve(null),
+      canStays ? tryGet("/stays") : Promise.resolve(null),
+      canTasks ? tryGet("/tasks") : Promise.resolve(null),
+      canEmployees ? tryGet("/employees") : Promise.resolve(null),
+      canFloors ? tryGet("/floors") : Promise.resolve(null),
+      tryGet("/tickets"),
+    ]);
+
+    let categories = null;
+    if (isCeo() && branches && branches.length > 0) {
+      categories = await tryGet("/branches/" + branches[0].id + "/room-categories");
     }
-    if (rooms) {
-      container.append(statCard(rooms.length, "Rooms", "#/rooms"));
-      let availableToday = 0;
+
+    renderSetupChecklist({ branches, categories, floors, rooms, employees });
+
+    container.innerHTML = "";
+
+    // Today's arrivals & departures (only if stays API succeeded)
+    if (Array.isArray(stays)) {
+      const arrivals = stays.filter((s) => s.can_check_in || s.status === "check_in_pending").length;
+      const departures = stays.filter((s) => s.can_check_out || s.status === "check_out_pending").length;
+      container.append(
+        statCard(arrivals, "Arrivals today", "#/stays", "accent-warning"),
+        statCard(departures, "Departures today", "#/stays", "accent-info")
+      );
+    }
+
+    // Occupancy & free rooms (only when rooms + availability succeed)
+    if (Array.isArray(rooms) && Array.isArray(branches) && branches.length > 0 && canAvailability) {
       const checkIn = todayString(0);
       const checkOut = todayString(1);
-      const branchList = branches || [];
-      for (const branch of branchList) {
+      let availableTotal = 0;
+      let totalRoomsChecked = 0;
+      let allOk = true;
+      for (const branch of branches) {
         const data = await tryGet(
           "/availability?branch_id=" + branch.id +
             "&check_in_date=" + checkIn + "&check_out_date=" + checkOut
         );
-        if (data && typeof data.available_count === "number") {
-          availableToday += data.available_count;
+        if (data && typeof data.available_count === "number" && typeof data.total_rooms === "number") {
+          availableTotal += data.available_count;
+          totalRoomsChecked += data.total_rooms;
+        } else {
+          allOk = false;
         }
       }
-      if (branchList.length) {
-        container.append(statCard(availableToday, "Free rooms today", "#/rooms"));
+      if (allOk && totalRoomsChecked > 0) {
+        const occupied = Math.max(0, totalRoomsChecked - availableTotal);
+        const pct = Math.round((occupied / totalRoomsChecked) * 100);
+        container.append(
+          statCard(pct, "Occupancy today", "#/rooms", "accent-primary", "%"),
+          statCard(availableTotal, "Free rooms today", "#/rooms", "accent-success")
+        );
       }
     }
-    if (stays) {
-      const arrivals = stays.filter((s) => s.can_check_in || s.status === "check_in_pending").length;
-      const departures = stays.filter((s) => s.can_check_out || s.status === "check_out_pending").length;
-      container.append(
-        statCard(arrivals, "Arrivals to handle", "#/stays"),
-        statCard(departures, "Departures to handle", "#/stays")
-      );
-    }
-    if (tasks) {
-      const waitingTasks = tasks.filter((t) => t.can_review || t.can_submit).length;
-      container.append(statCard(waitingTasks, "Tasks that need you", "#/tasks"));
-    }
 
-    const tickets = await tryGet("/tickets");
-    if (tickets) {
+    // Pending approvals & tasks (only if API succeeded)
+    if (Array.isArray(tickets)) {
       const pending = tickets.filter((t) => t.status === "pending" && !t.expired).length;
       container.append(
-        statCard(pending, isCeo() ? "Tickets waiting for CEO" : "My pending tickets", "#/tickets")
+        statCard(pending, isCeo() ? "Pending approvals" : "My pending tickets", "#/tickets", "accent-danger")
       );
     }
-    if (branches && !store.branches.length && !branches.length) {
-      showMessage("Start here: create a branch on the Branches page, then add rooms.", "info");
+
+    if (Array.isArray(tasks)) {
+      const waitingTasks = tasks.filter((t) => t.can_review || t.can_submit).length;
+      container.append(statCard(waitingTasks, "Tasks needing action", "#/tasks", "accent-info"));
+    }
+
+    if (Array.isArray(branches)) {
+      container.append(statCard(branches.length, "Branches", "#/branches", "accent-neutral"));
+    }
+
+    if (Array.isArray(rooms)) {
+      container.append(statCard(rooms.length, "Total rooms", "#/rooms", "accent-neutral"));
+    }
+
+    if (!container.children.length) {
+      container.append(
+        el("p", "empty", "No summary cards are available for your current access level.")
+      );
     }
   } catch (err) {
+    container.innerHTML = "";
     showMessage(err.message, "error");
   }
 }
