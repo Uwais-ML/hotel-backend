@@ -88,24 +88,70 @@ function errorFromResponse(res, data, token) {
   return new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
 }
 
-export async function api(method, path, body) {
-  const headers = {};
-  const token = getToken();
-  if (token) headers["Authorization"] = "Bearer " + token;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+let pendingSubmit = null;
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let data = null;
-  const text = await res.text();
-  if (text) {
-    try { data = JSON.parse(text); } catch { data = text; }
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if (form.dataset.submitting === "1") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const btn =
+        event.submitter ||
+        form.querySelector('button[type="submit"], button:not([type])');
+      pendingSubmit = { form, btn, claimed: false };
+      queueMicrotask(() => {
+        if (pendingSubmit && !pendingSubmit.claimed) pendingSubmit = null;
+      });
+    },
+    true
+  );
+}
+
+export async function api(method, path, body) {
+  let submitCtx = null;
+  if (method !== "GET" && pendingSubmit) {
+    submitCtx = pendingSubmit;
+    submitCtx.claimed = true;
+    pendingSubmit = null;
+    submitCtx.form.dataset.submitting = "1";
+    if (submitCtx.btn) {
+      submitCtx.btn.disabled = true;
+      submitCtx.btn.setAttribute("aria-busy", "true");
+    }
   }
-  if (!res.ok) throw errorFromResponse(res, data, token);
-  return { status: res.status, data };
+  try {
+    const headers = {};
+    const token = getToken();
+    if (token) headers["Authorization"] = "Bearer " + token;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+
+    const res = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let data = null;
+    const text = await res.text();
+    if (text) {
+      try { data = JSON.parse(text); } catch { data = text; }
+    }
+    if (!res.ok) throw errorFromResponse(res, data, token);
+    return { status: res.status, data };
+  } finally {
+    if (submitCtx) {
+      delete submitCtx.form.dataset.submitting;
+      if (submitCtx.btn) {
+        submitCtx.btn.disabled = false;
+        submitCtx.btn.removeAttribute("aria-busy");
+      }
+    }
+  }
 }
 
 export async function uploadFile(path, file) {

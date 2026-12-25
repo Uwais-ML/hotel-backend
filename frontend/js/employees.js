@@ -1,6 +1,7 @@
-import { $, actionButton, addOptionalNumber, cell, clearMessage, formValues, isCeo, showMessage, store, submitChange, api } from "./core.js";
+import { $, actionButton, addOptionalNumber, cell, clearMessage, formValues, isCeo, refreshApp, showMessage, store, submitChange, api, el } from "./core.js";
 import { populateManagerSelect } from "./tasks.js";
 import { loadPermissionOptions, renderPermissionPicker, summarizePermissions } from "./permissions.js";
+import { closeDrawer, openDrawer } from "./ui.js";
 
 let employeePicker = null;
 
@@ -86,42 +87,127 @@ async function submitEmployeeForm(event) {
 
 $("employee-create-form").addEventListener("submit", submitEmployeeForm);
 
+function drawerField(labelText, inputEl, spanFull = false) {
+  const label = document.createElement("label");
+  if (spanFull) label.className = "span-2";
+  label.append(document.createTextNode(labelText + " "), inputEl);
+  return label;
+}
+
 async function editEmployee(emp) {
-  const name = window.prompt("New name (leave empty to keep):", "");
-  if (name === null) return;
-  const role = window.prompt("New role name, free text (leave empty to keep):", "");
-  if (role === null) return;
-  const salary = window.prompt("New salary (leave empty to keep):", "");
-  if (salary === null) return;
-  const password = window.prompt("New password (leave empty to keep):", "");
-  if (password === null) return;
-  const access = window.prompt(
-    "New access: comma-separated endpoint labels (leave empty to keep).\n" +
-      "Example: GET /branches, POST /employees",
-    ""
+  await loadPermissionOptions();
+  const form = document.createElement("form");
+  form.className = "drawer-form";
+
+  const nameInput = document.createElement("input");
+  nameInput.name = "name";
+  nameInput.required = true;
+  nameInput.value = emp.name || "";
+
+  const roleInput = document.createElement("input");
+  roleInput.name = "role";
+  roleInput.required = true;
+  roleInput.value = emp.role || "";
+
+  const salaryInput = document.createElement("input");
+  salaryInput.name = "salary";
+  salaryInput.type = "number";
+  salaryInput.min = "0";
+  salaryInput.value = emp.salary == null ? "" : String(emp.salary);
+
+  const passwordInput = document.createElement("input");
+  passwordInput.name = "password";
+  passwordInput.type = "password";
+  passwordInput.minLength = 4;
+  passwordInput.placeholder = "Leave blank to keep current";
+
+  form.append(
+    drawerField("Name", nameInput),
+    drawerField("Role", roleInput),
+    drawerField("Salary", salaryInput),
+    drawerField("New password", passwordInput)
   );
-  if (access === null) return;
-  let reason = "";
+
+  let reasonInput = null;
   if (!isCeo()) {
-    reason = window.prompt("Reason:");
-    if (reason === null) return;
-    if (!reason.trim()) {
-      showMessage("A reason is required to raise a ticket.", "error");
-      return;
-    }
+    reasonInput = document.createElement("input");
+    reasonInput.name = "reason";
+    reasonInput.required = true;
+    reasonInput.placeholder = "Why is this change needed?";
+    form.append(drawerField("Reason (required for ticket)", reasonInput, true));
   }
 
-  const payload = {};
-  if (reason.trim()) payload.reason = reason.trim();
-  if (name.trim()) payload.name = name.trim();
-  if (role.trim()) payload.role = role.trim();
-  if (salary.trim()) payload.salary = Number(salary);
-  if (password.trim()) payload.password = password.trim();
-  if (access.trim()) {
-    payload.permissions = access.split(",").map((item) => item.trim()).filter(Boolean);
-  }
-  if (!Object.keys(payload).length) return;
-  await submitChange("PATCH", "/employees/" + emp.id, payload, null);
+  const permWrap = el("div", "span-2");
+  permWrap.append(el("p", "hint", "Features this staff member can access"));
+  const permBox = el("div");
+  const picker = renderPermissionPicker(permBox, emp.permissions || []);
+  permWrap.append(permBox);
+  form.append(permWrap);
+
+  const actions = el("div", "actions span-2");
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "submit";
+  saveBtn.className = "primary";
+  saveBtn.textContent = isCeo() ? "Save changes" : "Raise ticket";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "ghost";
+  cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", closeDrawer);
+  actions.append(saveBtn, cancelBtn);
+  form.append(actions);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = {};
+    const nextName = nameInput.value.trim();
+    const nextRole = roleInput.value.trim();
+    const nextSalary = salaryInput.value.trim();
+    const nextPassword = passwordInput.value.trim();
+    const nextPerms = picker.getSelected();
+
+    if (reasonInput) {
+      const reason = reasonInput.value.trim();
+      if (!reason) {
+        showMessage("A reason is required to raise a ticket.", "error");
+        return;
+      }
+      payload.reason = reason;
+    }
+    if (nextName && nextName !== emp.name) payload.name = nextName;
+    if (nextRole && nextRole !== emp.role) payload.role = nextRole;
+    if (nextSalary !== "" && Number(nextSalary) !== emp.salary) {
+      payload.salary = Number(nextSalary);
+    }
+    if (nextPassword) payload.password = nextPassword;
+    const prevPerms = JSON.stringify([...(emp.permissions || [])].sort());
+    const currPerms = JSON.stringify([...nextPerms].sort());
+    if (currPerms !== prevPerms) payload.permissions = nextPerms;
+
+    if (!Object.keys(payload).filter((k) => k !== "reason").length) {
+      closeDrawer();
+      return;
+    }
+
+    try {
+      clearMessage();
+      const { status, data } = await api("PATCH", "/employees/" + emp.id, payload);
+      closeDrawer();
+      if (status === 202) {
+        showMessage(
+          "Ticket #" + data.id + " raised (" + data.action + ", status " + data.status + "). A CEO must accept it before the change is applied.",
+          "info"
+        );
+      } else {
+        showMessage("Employee updated.", "ok");
+      }
+      await refreshApp();
+    } catch (err) {
+      showMessage(err.message, "error");
+    }
+  });
+
+  openDrawer({ title: "Edit " + emp.name, bodyNode: form });
 }
 
 async function deleteEmployee(emp) {
