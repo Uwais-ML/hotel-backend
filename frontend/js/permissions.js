@@ -216,6 +216,8 @@ const PRESETS = [
       "GET /tasks",
       "GET /tasks/{task_id}",
       "POST /tasks",
+      "POST /tasks/{task_id}/submit",
+      "POST /tasks/{task_id}/timer",
       "POST /tasks/{task_id}/approve",
       "POST /tasks/{task_id}/reject",
       "POST /tasks/{task_id}/forward",
@@ -249,6 +251,70 @@ const PRESETS = [
     ],
   },
 ];
+
+// Selecting an action automatically enables its prerequisite / paired features.
+const AUTO_PAIRS = {
+  "POST /tasks": ["GET /tasks", "GET /tasks/{task_id}", "POST /tasks/{task_id}/approve", "POST /tasks/{task_id}/reject", "GET /notifications", "POST /notifications/{notification_id}/read"],
+  "POST /tasks/{task_id}/forward": ["GET /tasks", "GET /tasks/{task_id}", "POST /tasks/{task_id}/approve", "POST /tasks/{task_id}/reject", "GET /notifications", "POST /notifications/{notification_id}/read"],
+  "POST /tasks/{task_id}/submit": ["GET /tasks", "GET /tasks/{task_id}", "POST /tasks/{task_id}/timer", "GET /notifications", "POST /notifications/{notification_id}/read"],
+  "POST /tasks/{task_id}/timer": ["GET /tasks", "GET /tasks/{task_id}", "GET /notifications"],
+  "POST /tasks/{task_id}/approve": ["GET /tasks", "GET /tasks/{task_id}", "POST /tasks/{task_id}/reject", "GET /notifications", "POST /notifications/{notification_id}/read"],
+  "POST /tasks/{task_id}/reject": ["GET /tasks", "GET /tasks/{task_id}", "POST /tasks/{task_id}/approve", "GET /notifications", "POST /notifications/{notification_id}/read"],
+  "POST /tickets": ["GET /tickets", "GET /tickets/{ticket_id}", "GET /notifications"],
+  "POST /tickets/{ticket_id}/accept": ["GET /tickets", "GET /tickets/{ticket_id}", "POST /tickets/{ticket_id}/decline", "GET /notifications"],
+  "POST /tickets/{ticket_id}/decline": ["GET /tickets", "GET /tickets/{ticket_id}", "POST /tickets/{ticket_id}/accept", "GET /notifications"],
+  "POST /bookings": ["GET /bookings", "GET /bookings/{booking_id}", "GET /availability", "GET /rooms", "GET /customers"],
+  "POST /bookings/extract-aadhaar": ["POST /bookings", "GET /bookings", "GET /availability"],
+  "DELETE /bookings/{booking_id}": ["GET /bookings", "GET /bookings/{booking_id}"],
+  "POST /stays": ["GET /stays", "GET /stays/{stay_id}", "GET /rooms"],
+  "PATCH /stays/{stay_id}": ["GET /stays", "GET /stays/{stay_id}"],
+  "POST /stays/{stay_id}/check-in": ["GET /stays", "GET /stays/{stay_id}", "GET /rooms"],
+  "POST /stays/{stay_id}/check-out": ["GET /stays", "GET /stays/{stay_id}", "GET /rooms"],
+  "DELETE /stays/{stay_id}": ["GET /stays", "GET /stays/{stay_id}"],
+  "POST /customers": ["GET /customers", "GET /customers/{customer_id}"],
+  "PATCH /customers/{customer_id}": ["GET /customers", "GET /customers/{customer_id}"],
+  "PATCH /customers/{customer_id}/review": ["GET /customers", "GET /customers/{customer_id}"],
+  "DELETE /customers/{customer_id}": ["GET /customers", "GET /customers/{customer_id}"],
+  "POST /rooms": ["GET /rooms", "GET /rooms/{room_id}", "GET /floors", "GET /branches"],
+  "POST /rooms/bulk": ["GET /rooms", "GET /rooms/{room_id}", "GET /floors", "GET /branches"],
+  "PATCH /rooms/{room_id}": ["GET /rooms", "GET /rooms/{room_id}"],
+  "POST /rooms/{room_id}/lock": ["GET /rooms", "GET /rooms/{room_id}", "GET /rooms/{room_id}/locks"],
+  "POST /rooms/{room_id}/unlock": ["GET /rooms", "GET /rooms/{room_id}", "GET /rooms/{room_id}/locks"],
+  "DELETE /rooms/{room_id}": ["GET /rooms", "GET /rooms/{room_id}"],
+  "POST /floors": ["GET /floors", "GET /branches", "GET /branches/{branch_id}/layout"],
+  "PATCH /floors/{floor_id}": ["GET /floors", "GET /branches/{branch_id}/layout"],
+  "DELETE /floors/{floor_id}": ["GET /floors", "GET /branches/{branch_id}/layout"],
+  "POST /branches/{branch_id}/room-categories": ["GET /branches/{branch_id}/room-categories", "GET /branches"],
+  "PATCH /room-categories/{category_id}": ["GET /branches/{branch_id}/room-categories"],
+  "DELETE /room-categories/{category_id}": ["GET /branches/{branch_id}/room-categories"],
+  "POST /branches": ["GET /branches", "GET /branches/{branch_id}"],
+  "PATCH /branches/{branch_id}": ["GET /branches", "GET /branches/{branch_id}"],
+  "DELETE /branches/{branch_id}": ["GET /branches", "GET /branches/{branch_id}"],
+  "POST /resources": ["GET /resources", "GET /resources/{resource_id}"],
+  "PATCH /resources/{resource_id}": ["GET /resources", "GET /resources/{resource_id}"],
+  "POST /resources/{resource_id}/request": ["GET /resources", "GET /resources/{resource_id}", "GET /notifications"],
+  "DELETE /resources/{resource_id}": ["GET /resources", "GET /resources/{resource_id}"],
+  "POST /employees": ["GET /employees", "GET /employees/{employee_id}", "GET /branches"],
+  "PATCH /employees/{employee_id}": ["GET /employees", "GET /employees/{employee_id}"],
+  "DELETE /employees/{employee_id}": ["GET /employees", "GET /employees/{employee_id}"],
+  "POST /ceos": ["GET /ceos"],
+  "POST /notifications/{notification_id}/read": ["GET /notifications"],
+};
+
+function expandPairedEndpoints(endpoint) {
+  const result = new Set();
+  const queue = [endpoint];
+  while (queue.length) {
+    const current = queue.shift();
+    for (const dep of AUTO_PAIRS[current] || []) {
+      if (!result.has(dep)) {
+        result.add(dep);
+        queue.push(dep);
+      }
+    }
+  }
+  return result;
+}
 
 const ENDPOINT_LOOKUP = (() => {
   const map = new Map();
@@ -353,6 +419,14 @@ export function renderPermissionPicker(container, selected = []) {
 
   const groupsWrap = el("div", "permission-groups");
   const assigned = new Set();
+  const boxByEndpoint = new Map();
+
+  function applyPairsFor(endpoint) {
+    for (const dep of expandPairedEndpoints(endpoint)) {
+      const target = boxByEndpoint.get(dep);
+      if (target) target.checked = true;
+    }
+  }
 
   function buildGroupCard(title, entries) {
     if (!entries.length) return;
@@ -381,6 +455,7 @@ export function renderPermissionPicker(container, selected = []) {
       itemsWrap.append(row);
       boxes.push(input);
       groupBoxes.push(input);
+      boxByEndpoint.set(endpoint, input);
     }
 
     function syncGroupState() {
@@ -394,11 +469,17 @@ export function renderPermissionPicker(container, selected = []) {
       const next = groupCheck.checked;
       groupBoxes.forEach((b) => {
         b.checked = next;
+        if (next) applyPairsFor(b.value);
       });
-      syncGroupState();
+      groupControllers.forEach((sync) => sync());
     });
 
-    groupBoxes.forEach((b) => b.addEventListener("change", syncGroupState));
+    groupBoxes.forEach((b) =>
+      b.addEventListener("change", () => {
+        if (b.checked) applyPairsFor(b.value);
+        groupControllers.forEach((sync) => sync());
+      })
+    );
     syncGroupState();
     groupControllers.push(syncGroupState);
 

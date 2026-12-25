@@ -17,6 +17,7 @@ from backend.helpers import (
     _is_ceo,
     _is_subset,
     _one,
+    _require_business_id,
     _utcnow,
     _validate_model,
 )
@@ -39,10 +40,37 @@ TASK_CHANGE_ACTIONS = (
     "update_branch",
     "update_resource",
 )
+TASK_ASSIGNEE_BASE_PERMISSIONS = (
+    "GET /tasks",
+    "GET /tasks/{task_id}",
+    "POST /tasks/{task_id}/submit",
+    "POST /tasks/{task_id}/timer",
+    "GET /notifications",
+    "POST /notifications/{notification_id}/read",
+)
 
 
-def _get_task(conn, task_id: int) -> dict[str, Any] | None:
-    return _one(conn.execute(select(tasks).where(tasks.c.id == task_id)))
+def _ensure_task_assignee_permissions(conn, assignee: dict[str, Any]) -> None:
+    """Ensure a task assignee has the basic permissions needed to view, time, and submit tasks."""
+    current = list(assignee.get("permissions") or [])
+    seen = set(current)
+    added = [perm for perm in TASK_ASSIGNEE_BASE_PERMISSIONS if perm not in seen]
+    if not added:
+        return
+    updated = current + added
+    conn.execute(
+        update(employees)
+        .where(employees.c.id == assignee["id"])
+        .values(permissions=updated)
+    )
+    assignee["permissions"] = updated
+
+
+def _get_task(conn, task_id: int, business_id: int | None = None) -> dict[str, Any] | None:
+    query = select(tasks).where(tasks.c.id == task_id)
+    if business_id is not None:
+        query = query.where(tasks.c.business_id == business_id)
+    return _one(conn.execute(query))
 
 
 def _task_history(task: dict[str, Any]) -> list[dict[str, Any]]:
@@ -57,11 +85,18 @@ def _notify(
     task_id: int | None,
     kind: str,
     message: str,
+    business_id: int | None = None,
 ) -> None:
     if user_id is None:
         return
+    if business_id is None and task_id is not None:
+        trow = _get_task(conn, task_id)
+        business_id = trow.get("business_id") if trow else None
+    if business_id is None:
+        return
     conn.execute(
         insert(notifications).values(
+            business_id=business_id,
             user_type=user_type,
             user_id=user_id,
             task_id=task_id,
@@ -80,6 +115,7 @@ def _create_task(
     timer_minutes: int | None = None,
 ) -> dict[str, Any]:
     """Store a CEO task for one employee and notify the assignee."""
+    biz_id = _require_business_id(user)
     now = _utcnow()
     due_at = (
         now + timedelta(minutes=timer_minutes) if timer_minutes else None
@@ -101,6 +137,7 @@ def _create_task(
         conn.execute(
             insert(tasks)
             .values(
+                business_id=biz_id,
                 title=title,
                 description=description,
                 branch_id=assignee["branch_id"],
@@ -119,6 +156,7 @@ def _create_task(
             .returning(tasks)
         )
     )
+    _ensure_task_assignee_permissions(conn, assignee)
     timer_text = f" Timer: {timer_minutes} minutes." if due_at else ""
     _notify(
         conn,
@@ -127,6 +165,7 @@ def _create_task(
         row["id"],
         "task_assigned",
         f"{user['name']} (CEO) gave you the task '{row['title']}'.{timer_text}",
+        business_id=biz_id,
     )
     return row
 
@@ -214,7 +253,7 @@ def _task_view_for(conn, task: dict[str, Any], user: dict[str, Any]) -> dict[str
 def _task_target_employee(conn, task: dict[str, Any], employee_id: Any) -> dict[str, Any]:
     if not isinstance(employee_id, int) or isinstance(employee_id, bool):
         raise HTTPException(status_code=422, detail="employee_id must be a number")
-    employee = _get_employee(conn, employee_id)
+    employee = _get_employee(conn, employee_id, task.get("business_id"))
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found")
     if employee["branch_id"] != task["branch_id"]:
@@ -262,11 +301,11 @@ def _validate_task_change(
         data = update_model.model_dump(exclude_unset=True)
         if not data:
             raise HTTPException(status_code=422, detail="No changes given for the branch")
-        branch = _get_branch(conn, task["branch_id"])
+        branch = _get_branch(conn, task["branch_id"], task.get("business_id"))
         if branch is None:
             raise HTTPException(status_code=404, detail="Branch not found")
         if data.get("manager_id") is not None:
-            manager = _get_employee(conn, data["manager_id"])
+            manager = _get_employee(conn, data["manager_id"], task.get("business_id"))
             if manager is None:
                 raise HTTPException(status_code=404, detail="Manager employee not found")
             if manager["branch_id"] != branch["id"]:
@@ -282,7 +321,7 @@ def _validate_task_change(
 
     if action == "update_resource":
         model = _validate_model(ResourceChange, raw)
-        resource = _get_resource(conn, model.resource_id)
+        resource = _get_resource(conn, model.resource_id, task.get("business_id"))
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
         if resource["branch_id"] != task["branch_id"]:
@@ -332,7 +371,7 @@ def _validate_task_change(
             raise HTTPException(
                 status_code=400, detail="An employee cannot be their own manager"
             )
-        manager = _get_employee(conn, data["manager_id"])
+        manager = _get_employee(conn, data["manager_id"], task.get("business_id"))
         if manager is None:
             raise HTTPException(status_code=404, detail="Manager employee not found")
         if manager["branch_id"] != task["branch_id"]:
@@ -403,8 +442,9 @@ def _review_task(
     user: dict[str, Any],
     approve: bool,
 ) -> dict[str, Any]:
+    biz_id = _require_business_id(user)
     with get_connection() as conn:
-        task = _get_task(conn, task_id)
+        task = _get_task(conn, task_id, biz_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         if not _is_task_giver(task, user):
@@ -445,7 +485,7 @@ def _review_task(
         row = _one(
             conn.execute(
                 update(tasks)
-                .where(tasks.c.id == task_id)
+                .where(tasks.c.id == task_id, tasks.c.business_id == biz_id)
                 .values(
                     status=status,
                     reviewed_by_type=_task_actor(user)[0],

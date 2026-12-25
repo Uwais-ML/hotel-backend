@@ -16,6 +16,7 @@ from backend.helpers import (
     _is_ceo,
     _one,
     _require_branch_access,
+    _require_business_id,
     _require_ceo,
     _utcnow,
 )
@@ -25,6 +26,7 @@ from backend.services.tasks import (
     _can_forward_tasks,
     _can_view_task,
     _create_task,
+    _ensure_task_assignee_permissions,
     _get_task,
     _is_task_assignee,
     _is_task_giver,
@@ -47,11 +49,12 @@ def create_task(
 ) -> dict[str, Any]:
     """A CEO gives a task to any employee. That employee can forward it to a colleague."""
     _require_ceo(user, "give tasks")
+    biz_id = _require_business_id(user)
     with get_connection() as conn:
-        assignee = _get_employee(conn, payload.assignee_id)
+        assignee = _get_employee(conn, payload.assignee_id, biz_id)
         if assignee is None:
             raise HTTPException(status_code=404, detail="Employee not found")
-        branch = _get_branch(conn, assignee["branch_id"])
+        branch = _get_branch(conn, assignee["branch_id"], biz_id)
         if branch is None:
             raise HTTPException(status_code=404, detail="Branch not found")
         row = _create_task(
@@ -71,6 +74,7 @@ def list_tasks(
     branch_id: int | None = None,
     user: dict[str, Any] = Depends(require_permission),
 ) -> list[dict[str, Any]]:
+    biz_id = _require_business_id(user)
     if status is not None and status not in TASK_STATUSES:
         raise HTTPException(
             status_code=400,
@@ -79,7 +83,11 @@ def list_tasks(
     if branch_id is not None and not _is_ceo(user) and branch_id != user["branch_id"]:
         raise HTTPException(status_code=403, detail="You can only access your own branch")
     with get_connection() as conn:
-        query = select(tasks).order_by(tasks.c.id.desc())
+        query = (
+            select(tasks)
+            .where(tasks.c.business_id == biz_id)
+            .order_by(tasks.c.id.desc())
+        )
         if not _is_ceo(user):
             query = query.where(tasks.c.branch_id == user["branch_id"])
             if not _can_forward_tasks(user):
@@ -104,8 +112,9 @@ def list_tasks(
 def get_task(
     task_id: int, user: dict[str, Any] = Depends(require_permission)
 ) -> dict[str, Any]:
+    biz_id = _require_business_id(user)
     with get_connection() as conn:
-        task = _get_task(conn, task_id)
+        task = _get_task(conn, task_id, biz_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         if not _can_view_task(task, user):
@@ -120,8 +129,9 @@ def forward_task(
     user: dict[str, Any] = Depends(require_permission),
 ) -> dict[str, Any]:
     """The assignee forwards the task to any employee in the same branch."""
+    biz_id = _require_business_id(user)
     with get_connection() as conn:
-        task = _get_task(conn, task_id)
+        task = _get_task(conn, task_id, biz_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         _require_branch_access(user, task["branch_id"])
@@ -134,7 +144,7 @@ def forward_task(
                 status_code=409,
                 detail=f"Task is {task['status']} and cannot be forwarded now",
             )
-        target = _get_employee(conn, payload.employee_id)
+        target = _get_employee(conn, payload.employee_id, biz_id)
         if target is None:
             raise HTTPException(status_code=404, detail="Employee not found")
         if target["branch_id"] != task["branch_id"]:
@@ -180,6 +190,7 @@ def forward_task(
                 update(tasks).where(tasks.c.id == task_id).values(**values).returning(tasks)
             )
         )
+        _ensure_task_assignee_permissions(conn, target)
         message = f"{user['name']} forwarded the task '{task['title']}' to you."
         if note:
             message += f" Note: {note}"
@@ -205,8 +216,9 @@ def set_task_timer(
     user: dict[str, Any] = Depends(require_permission),
 ) -> dict[str, Any]:
     """Start or restart the timer on a task. The due time is now + minutes."""
+    biz_id = _require_business_id(user)
     with get_connection() as conn:
-        task = _get_task(conn, task_id)
+        task = _get_task(conn, task_id, biz_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         _require_branch_access(user, task["branch_id"])
@@ -276,8 +288,9 @@ def submit_task(
     user: dict[str, Any] = Depends(require_permission),
 ) -> dict[str, Any]:
     """The assignee reports the work. A proposed change waits for approval."""
+    biz_id = _require_business_id(user)
     with get_connection() as conn:
-        task = _get_task(conn, task_id)
+        task = _get_task(conn, task_id, biz_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         _require_branch_access(user, task["branch_id"])
