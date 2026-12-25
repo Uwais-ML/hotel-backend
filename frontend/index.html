@@ -4,95 +4,65 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hotel CRM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap">
   <link rel="stylesheet" href="/ui/styles.css">
 </head>
 <body>
   <section id="login-view" class="login-screen">
-    <button type="button" class="icon-btn login-theme-btn" data-theme-toggle aria-label="Toggle theme"></button>
+    <div class="login-photo-pane" aria-hidden="true">
+      <img
+        id="login-hotel-photo"
+        src="/ui/assets/hotel-photo.jpg"
+        alt=""
+        class="login-photo"
+        onerror="this.parentElement.classList.add('no-photo')"
+      >
+      <div class="login-photo-scrim"></div>
+    </div>
 
-    <div class="login-layout">
-      <div class="login-hero">
-        <div class="hero-brand">
+    <div class="login-form-pane">
+      <button type="button" class="icon-btn login-theme-btn" data-theme-toggle aria-label="Toggle theme"></button>
+
+      <div class="login-box">
+        <div class="login-brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 36 36" width="34" height="34" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <svg viewBox="0 0 36 36" width="32" height="32" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
               <path d="M4 4l5 5v20l-5 5V4zm28 0v30l-5-5V9l5-5zM7 18.8l11-7.2 11 7.2v4.6L18 16.2 7 23.4v-4.6z"/>
             </svg>
           </span>
-          <span>Hotel CRM</span>
-        </div>
-        <h1>Calm, clear operations for every branch.</h1>
-        <p class="hero-subtitle">Manage rooms, guests, staff access, and approvals from one quiet hospitality workspace.</p>
-
-        <div class="hotel-illustration" aria-hidden="true">
-          <svg class="hotel-svg" viewBox="0 0 420 220" width="420" height="220" style="width:100%;height:auto;display:block" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="348" cy="44" r="18" class="svg-moon" fill="currentColor" opacity="0.22"/>
-            <rect x="20" y="196" width="380" height="4" rx="2" fill="currentColor" opacity="0.22"/>
-            <!-- Left wing -->
-            <rect x="44" y="96" width="96" height="100" rx="6" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5"/>
-            <rect class="win win-1" x="62" y="116" width="16" height="20" rx="3" fill="currentColor"/>
-            <rect class="win win-2" x="92" y="116" width="16" height="20" rx="3" fill="currentColor"/>
-            <rect class="win win-3" x="62" y="150" width="16" height="20" rx="3" fill="currentColor"/>
-            <rect class="win win-4" x="92" y="150" width="16" height="20" rx="3" fill="currentColor"/>
-            <!-- Center tower -->
-            <rect x="136" y="40" width="148" height="156" rx="8" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5"/>
-            <rect x="174" y="26" width="72" height="14" rx="4" fill="currentColor" opacity="0.32"/>
-            <rect class="win win-2" x="158" y="64" width="22" height="22" rx="4" fill="currentColor"/>
-            <rect class="win win-5" x="199" y="64" width="22" height="22" rx="4" fill="currentColor"/>
-            <rect class="win win-1" x="240" y="64" width="22" height="22" rx="4" fill="currentColor"/>
-            <rect class="win win-4" x="158" y="102" width="22" height="22" rx="4" fill="currentColor"/>
-            <rect class="win win-3" x="199" y="102" width="22" height="22" rx="4" fill="currentColor"/>
-            <rect class="win win-5" x="240" y="102" width="22" height="22" rx="4" fill="currentColor"/>
-            <!-- Entrance awning -->
-            <rect x="178" y="148" width="64" height="8" rx="4" fill="currentColor" opacity="0.45"/>
-            <path d="M188 196v-36a22 22 0 0 1 44 0v36" class="win-door" fill="currentColor" opacity="0.5"/>
-            <line x1="210" y1="160" x2="210" y2="196" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/>
-            <!-- Right wing -->
-            <rect x="280" y="96" width="96" height="100" rx="6" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5"/>
-            <rect class="win win-3" x="300" y="116" width="16" height="20" rx="3" fill="currentColor"/>
-            <rect class="win win-1" x="330" y="116" width="16" height="20" rx="3" fill="currentColor"/>
-            <rect class="win win-5" x="300" y="150" width="16" height="20" rx="3" fill="currentColor"/>
-            <rect class="win win-2" x="330" y="150" width="16" height="20" rx="3" fill="currentColor"/>
-          </svg>
+          <span class="brand-wordmark">Hotel CRM</span>
         </div>
 
-        <ul class="hero-list">
-          <li><strong>Separate workspaces</strong> — each hotel business keeps its own private data.</li>
-          <li><strong>CEO approval built in</strong> — staff changes wait for your review.</li>
-          <li><strong>Custom staff access</strong> — pick exactly which pages each person can use.</li>
-        </ul>
-      </div>
+        <h1 id="login-heading" class="login-heading">Sign in</h1>
 
-      <div class="login-box">
-        <div class="login-card-header">
-          <h2 id="login-heading">Sign in</h2>
-          <p class="hint" id="login-subheading">Choose CEO or Employee access to continue.</p>
-        </div>
-
-        <div class="tabs" role="tablist" aria-label="Login type">
+        <div class="tabs login-tabs" role="tablist" aria-label="Login type">
           <button type="button" data-login-tab="ceo" class="tab active" role="tab" aria-selected="true">CEO</button>
           <button type="button" data-login-tab="employee" class="tab" role="tab" aria-selected="false">Employee</button>
         </div>
 
         <form id="ceo-login-form" class="login-form">
-          <label>Name <input name="name" placeholder="e.g. Owais" autocomplete="username" required></label>
-          <label>Password <input name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required></label>
-          <button type="submit" class="btn-lg primary">Sign in as CEO</button>
+          <label>Name <input name="name" placeholder="Name" autocomplete="username" required></label>
+          <label>Password <input name="password" type="password" placeholder="Password" autocomplete="current-password" required></label>
+          <button type="submit" class="btn-lg primary">Sign in</button>
         </form>
 
         <form id="employee-login-form" class="login-form hidden">
           <label>Email <input name="email" type="email" placeholder="you@hotel.com" autocomplete="email" required></label>
-          <label>Password <input name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required></label>
-          <button type="submit" class="btn-lg primary">Sign in as Employee</button>
+          <label>Password <input name="password" type="password" placeholder="Password" autocomplete="current-password" required></label>
+          <button type="submit" class="btn-lg primary">Sign in</button>
         </form>
 
-        <div class="login-divider"><span>New to Hotel CRM?</span></div>
-        <button type="button" id="toggle-register-btn" class="btn-lg btn-register">Register your business</button>
+        <div class="login-footer-action">
+          <button type="button" id="toggle-register-btn" class="btn-text-link">Register your business</button>
+        </div>
 
         <form id="ceo-register-form" class="login-form register-form hidden">
-          <label>Business name <input name="business_name" placeholder="e.g. Grand Central Hotels"></label>
+          <label>Business name <input name="business_name" placeholder="e.g. Grand Central Hotel"></label>
           <label>CEO name <input name="name" placeholder="Your name" required></label>
           <label>Password <input name="password" type="password" placeholder="At least 4 characters" required minlength="4"></label>
-          <button type="submit" class="btn-lg primary">Create business account</button>
+          <button type="submit" class="btn-lg primary">Register business</button>
           <button type="button" id="cancel-register-btn" class="btn-lg btn-quiet">Back to sign in</button>
         </form>
       </div>
@@ -238,61 +208,91 @@
 
         <!-- Rooms -->
         <section class="page hidden" id="page-rooms">
-          <div class="card">
-            <h2>Room board</h2>
-            <p class="hint">Room status for today. Click any room to open its own page with details and guest history.</p>
-            <div class="row">
-              <label>Branch <select id="layout-branch"></select></label>
-              <label>Category <select id="room-category-filter"><option value="">All categories</option></select></label>
-              <label>Search <input id="room-search" placeholder="Room number or category"></label>
-              <button id="layout-refresh-btn" type="button">Reload</button>
+          <div class="rooms-toolbar">
+            <div class="rooms-filters">
+              <label class="sr-label">
+                <span class="field-caption">Branch</span>
+                <select id="layout-branch" aria-label="Branch"></select>
+              </label>
+              <label class="sr-label">
+                <span class="field-caption">Category</span>
+                <select id="room-category-filter" aria-label="Category"><option value="">All categories</option></select>
+              </label>
+              <label class="sr-label rooms-search-field">
+                <span class="field-caption">Search</span>
+                <input id="room-search" placeholder="Room number or type" aria-label="Search rooms">
+              </label>
             </div>
-            <div class="legend">
-              <span><i class="dot available"></i> Available today</span>
-              <span><i class="dot occupied"></i> Occupied today</span>
-              <span><i class="dot locked"></i> Locked</span>
+            <div class="rooms-toolbar-actions">
+              <button id="layout-refresh-btn" type="button" class="icon-text-btn" title="Reload board" aria-label="Reload board">
+                <span data-icon="refresh" class="ico"></span>
+                <span>Reload</span>
+              </button>
+              <button id="layout-manage-btn" type="button" class="primary icon-text-btn hidden">
+                <span data-icon="sliders" class="ico"></span>
+                <span>Manage layout</span>
+              </button>
             </div>
-            <div id="room-board"></div>
           </div>
 
-          <div class="card hidden" id="layout-admin">
-            <h2>Manage rooms and layout</h2>
-            <p class="hint">Employees with the room, floor or category endpoints can change the layout. A CEO must accept each change first. Add room categories first, then floors, then rooms.</p>
-
-            <div id="layout-category-box" class="sub-card">
-              <h3>Room categories <span id="layout-category-branch" class="hint"></span></h3>
-              <p class="hint">Name the room types of this branch, for example Standard, Deluxe, Suite, Dorm bed.</p>
-              <div id="category-list"></div>
-              <form id="category-create-form" class="inline-form">
-                <label>Category name <input name="name" required placeholder="Suite"></label>
-                <label>Description (optional) <input name="description" placeholder="Sea view, king bed"></label>
-                <button type="submit">Add category</button>
-              </form>
+          <div class="rack-legend-bar">
+            <div class="legend" id="room-legend">
+              <span><i class="dot available"></i> Available <strong id="count-available">0</strong></span>
+              <span><i class="dot occupied"></i> Occupied <strong id="count-occupied">0</strong></span>
+              <span><i class="dot locked"></i> Locked <strong id="count-locked">0</strong></span>
             </div>
+            <span class="rack-date" id="room-board-date"></span>
+          </div>
 
-            <details class="sub-card" open>
-              <summary>Add floor</summary>
-              <form id="floor-create-form" class="inline-form">
-                <label>Floor number <input name="floor_number" type="number" required value="1"></label>
-                <label>Floor name <input name="name" placeholder="First floor"></label>
-                <button type="submit">Add floor</button>
-              </form>
-            </details>
+          <div id="room-board" class="key-rack"></div>
 
-            <details class="sub-card" open>
-              <summary>Add rooms</summary>
-              <form id="room-create-form" class="inline-form">
-                <label>Floor <select name="floor_id" id="room-floor-select" required></select></label>
-                <label>Category <select name="room_type" id="room-category-select" required></select></label>
-                <label>Room number <input name="room_number" required placeholder="101"></label>
-                <label>Similar rooms <input name="similar_count" type="number" min="1" max="100" value="1"></label>
-                <label>Facilities (comma separated) <input name="facilities" placeholder="AC, TV, WiFi"></label>
-                <label>Packages (comma separated) <input name="packages" placeholder="Breakfast, Spa"></label>
-                <label>Notes <input name="notes" placeholder="Corner room, quiet"></label>
-                <button type="submit">Add room(s)</button>
-              </form>
-              <p class="hint">Set "Similar rooms" to 3 to add four rooms with the same category, facilities and packages. The room numbers count up: 101, 102, 103, 104. To add a different room, change the fields and add it again.</p>
-            </details>
+          <!-- Manage layout slide-over drawer (keeps form IDs live in DOM) -->
+          <div id="layout-admin" class="drawer-backdrop hidden" aria-hidden="true">
+            <div class="drawer-panel layout-drawer" role="dialog" aria-modal="true" aria-labelledby="layout-drawer-title">
+              <div class="drawer-head">
+                <div>
+                  <h2 id="layout-drawer-title">Manage layout</h2>
+                  <span id="layout-category-branch" class="drawer-subtitle"></span>
+                </div>
+                <button type="button" id="layout-drawer-close" class="icon-btn" aria-label="Close">
+                  <span data-icon="x" class="ico"></span>
+                </button>
+              </div>
+              <div class="drawer-body">
+                <div class="drawer-section" id="layout-category-box">
+                  <h3>Room categories</h3>
+                  <div id="category-list" class="ledger-list"></div>
+                  <form id="category-create-form" class="drawer-form">
+                    <label>Name <input name="name" required placeholder="Suite"></label>
+                    <label>Description <input name="description" placeholder="Optional"></label>
+                    <button type="submit">Add category</button>
+                  </form>
+                </div>
+
+                <div class="drawer-section">
+                  <h3>Add floor</h3>
+                  <form id="floor-create-form" class="drawer-form">
+                    <label>Number <input name="floor_number" type="number" required value="1"></label>
+                    <label>Name <input name="name" placeholder="First"></label>
+                    <button type="submit">Add floor</button>
+                  </form>
+                </div>
+
+                <div class="drawer-section">
+                  <h3>Add rooms</h3>
+                  <form id="room-create-form" class="drawer-form room-form-grid">
+                    <label>Floor <select name="floor_id" id="room-floor-select" required></select></label>
+                    <label>Category <select name="room_type" id="room-category-select" required></select></label>
+                    <label>Starting number <input name="room_number" required placeholder="101"></label>
+                    <label>Count <input name="similar_count" type="number" min="1" max="100" value="1"></label>
+                    <label class="span-2">Facilities <input name="facilities" placeholder="AC, TV, WiFi"></label>
+                    <label class="span-2">Packages <input name="packages" placeholder="Breakfast, Spa"></label>
+                    <label class="span-2">Notes <input name="notes" placeholder="Optional"></label>
+                    <div class="span-2"><button type="submit" class="primary">Add rooms</button></div>
+                  </form>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

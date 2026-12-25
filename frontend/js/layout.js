@@ -38,19 +38,66 @@ let boardCategories = [];
 let currentRoom = null;
 let historySearchTimer = null;
 
+function openLayoutDrawer() {
+  const backdrop = $("layout-admin");
+  if (!backdrop || !canEditLayout()) return;
+  backdrop.classList.remove("hidden");
+  backdrop.setAttribute("aria-hidden", "false");
+  document.addEventListener("keydown", onLayoutDrawerKey);
+}
+
+function closeLayoutDrawer() {
+  const backdrop = $("layout-admin");
+  if (!backdrop) return;
+  backdrop.classList.add("hidden");
+  backdrop.setAttribute("aria-hidden", "true");
+  document.removeEventListener("keydown", onLayoutDrawerKey);
+}
+
+function onLayoutDrawerKey(e) {
+  if (e.key === "Escape") closeLayoutDrawer();
+}
+
+function formatFloorParts(floor) {
+  const num = floor.floor_number;
+  const rawName = (floor.name || "").trim();
+  const redundant =
+    !rawName ||
+    rawName.toLowerCase() === ("floor " + num).toLowerCase() ||
+    rawName === String(num);
+  return {
+    primary: "Floor " + num,
+    secondary: redundant ? "" : rawName,
+    inline: redundant ? "Floor " + num : "Floor " + num + " · " + rawName,
+  };
+}
+
 // ---------------------------------------------------------------------------
-// Rooms page: board + admin
+// Rooms page: key-rack board + layout drawer
 // ---------------------------------------------------------------------------
 
 export async function loadRooms() {
   const board = $("room-board");
   const branchId = $("layout-branch").value;
-  $("layout-admin").classList.toggle("hidden", !canEditLayout());
+  const manageBtn = $("layout-manage-btn");
+  if (manageBtn) manageBtn.classList.toggle("hidden", !canEditLayout());
+  if (!canEditLayout()) closeLayoutDrawer();
+
+  const dateEl = $("room-board-date");
+  if (dateEl) {
+    dateEl.textContent = new Date().toLocaleDateString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+  }
+
   if (!branchId) {
     boardFloors = [];
     boardCategories = [];
     availabilityByRoom = {};
-    board.innerHTML = '<p class="empty">Create a branch first on the Branches page.</p>';
+    board.innerHTML = '<p class="empty">No branch selected.</p>';
+    updateCounts(0, 0, 0);
     $("category-list").innerHTML = "";
     $("room-floor-select").innerHTML = "";
     fillCategorySelects([]);
@@ -74,6 +121,15 @@ export async function loadRooms() {
     board.innerHTML = "";
     showMessage(err.message, "error");
   }
+}
+
+function updateCounts(available, occupied, locked) {
+  const a = $("count-available");
+  const o = $("count-occupied");
+  const l = $("count-locked");
+  if (a) a.textContent = String(available);
+  if (o) o.textContent = String(occupied);
+  if (l) l.textContent = String(locked);
 }
 
 function fillCategorySelects(categories, branchId) {
@@ -110,11 +166,11 @@ function tile(room, options) {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.className = "room-tile " + (options.className || "");
+  tile.title = "Room " + room.room_number + " — " + room.room_type + " (" + options.statusText + ")";
   tile.append(el("span", "tile-number", room.room_number));
   tile.append(el("span", "tile-type", room.room_type));
   const status = el("span", "tile-status");
-  const dot = el("i", "dot " + (options.dot || "available"));
-  status.append(dot, el("span", "", options.statusText || ""));
+  status.append(el("span", "", options.statusText || ""));
   tile.append(status);
   tile.addEventListener("click", () => {
     if (options.onClick) options.onClick(room);
@@ -128,33 +184,45 @@ function renderBoard() {
   const category = $("room-category-filter").value;
   const term = $("room-search").value.trim().toLowerCase();
   let shown = 0;
+  let availableCount = 0;
+  let occupiedCount = 0;
+  let lockedCount = 0;
+
   for (const floor of boardFloors) {
+    const parts = formatFloorParts(floor);
     const rooms = floor.rooms.filter((room) => {
       if (category && room.room_type !== category) return false;
       if (term) {
-        const hay = (room.room_number + " " + room.room_type + " " + floor.name).toLowerCase();
+        const hay = (room.room_number + " " + room.room_type + " " + parts.inline).toLowerCase();
         if (!hay.includes(term)) return false;
       }
       return true;
     });
     if (!rooms.length) continue;
     shown += rooms.length;
-    const block = el("div", "floor-block");
-    block.append(el("div", "floor-title", "Floor " + floor.floor_number + " - " + floor.name));
-    const grid = el("div", "room-grid");
+
+    const row = el("div", "rack-row");
+    const label = el("div", "rack-label");
+    label.append(el("span", "rack-floor-num", parts.primary));
+    if (parts.secondary) label.append(el("span", "rack-floor-name", parts.secondary));
+
+    const grid = el("div", "room-grid rack-tiles");
     for (const room of rooms) {
       const info = availabilityByRoom[room.id];
       const locked = Boolean(info && info.locked);
       const occupied = info ? !info.available && !locked : false;
+      if (locked) lockedCount += 1;
+      else if (occupied) occupiedCount += 1;
+      else availableCount += 1;
+
       const guest = occupied && info.booked_by.length ? info.booked_by[0].customer_name : "";
-      let statusText = occupied ? "Occupied" + (guest ? " - " + guest : "") : "Available today";
+      let statusText = occupied ? (guest || "Occupied") : "Available";
       if (locked) {
-        statusText = "Locked - " + lockOwner(info.lock);
+        statusText = "Locked · " + lockOwner(info.lock);
       }
       grid.append(
         tile(room, {
           className: locked ? "locked" : occupied ? "occupied" : "available",
-          dot: locked ? "locked" : occupied ? "occupied" : "available",
           statusText,
           onClick: () => {
             location.hash = "#/room/" + room.id;
@@ -162,26 +230,27 @@ function renderBoard() {
         })
       );
     }
-    block.append(grid);
-    board.append(block);
+    row.append(label, grid);
+    board.append(row);
   }
+  updateCounts(availableCount, occupiedCount, lockedCount);
   if (!shown) {
-    board.innerHTML = '<p class="empty">No rooms match. A CEO can add floors, categories and rooms below.</p>';
+    board.innerHTML = '<p class="empty">No rooms match.</p>';
   }
 }
 
 function lockOwner(lock) {
-  if (!lock) return "locked";
-  return lock.locked_by_type === "ceo" ? "CEO" : lock.locked_by_name || "employee";
+  if (!lock) return "Locked";
+  return lock.locked_by_type === "ceo" ? "CEO" : lock.locked_by_name || "Staff";
 }
 
 function renderAdmin(layout) {
   fillCategorySelects(layout.categories || [], layout.branch_id);
-  $("layout-category-branch").textContent = "- " + layout.location;
+  $("layout-category-branch").textContent = layout.location || "";
   const list = $("category-list");
   list.innerHTML = "";
   if (!layout.categories.length) {
-    list.innerHTML = '<p class="empty">No room categories yet. Add the first one below.</p>';
+    list.innerHTML = '<p class="empty">No categories yet.</p>';
   }
   const roomCounts = {};
   for (const floor of layout.floors) {
@@ -193,13 +262,13 @@ function renderAdmin(layout) {
     const item = el("div", "category-item");
     const text = el("div");
     text.append(el("strong", "", category.name));
-    if (category.description) text.append(el("span", "hint", " - " + category.description));
+    if (category.description) text.append(el("span", "hint", " · " + category.description));
     const count = roomCounts[category.name] || 0;
-    text.append(el("span", "hint", " (" + count + (count === 1 ? " room)" : " rooms)")));
+    text.append(el("span", "hint", " · " + count));
     const actions = el("div", "actions");
     actions.append(
-      actionButton("Rename", "", () => editCategory(category)),
-      actionButton("Delete", "danger", () => deleteCategory(category))
+      actionButton("Rename", "btn-subtle", () => editCategory(category)),
+      actionButton("Delete", "danger btn-subtle", () => deleteCategory(category))
     );
     item.append(text, actions);
     list.append(item);
@@ -209,7 +278,8 @@ function renderAdmin(layout) {
   const previousFloor = floorSelect.value;
   floorSelect.innerHTML = "";
   for (const floor of layout.floors) {
-    const option = el("option", "", "Floor " + floor.floor_number + " - " + floor.name);
+    const parts = formatFloorParts(floor);
+    const option = el("option", "", parts.inline);
     option.value = String(floor.id);
     floorSelect.append(option);
   }
@@ -226,6 +296,16 @@ $("layout-refresh-btn").addEventListener("click", () => {
   clearMessage();
   loadRooms();
 });
+const manageBtn = $("layout-manage-btn");
+if (manageBtn) manageBtn.addEventListener("click", openLayoutDrawer);
+const drawerCloseBtn = $("layout-drawer-close");
+if (drawerCloseBtn) drawerCloseBtn.addEventListener("click", closeLayoutDrawer);
+const drawerBackdrop = $("layout-admin");
+if (drawerBackdrop) {
+  drawerBackdrop.addEventListener("click", (e) => {
+    if (e.target === drawerBackdrop) closeLayoutDrawer();
+  });
+}
 $("room-category-filter").addEventListener("change", renderBoard);
 $("room-search").addEventListener("input", renderBoard);
 
@@ -408,8 +488,12 @@ function renderRoomDetail(room, history, todayInfo, locks) {
   const left = el("div");
   left.append(el("div", "room-big-number", "Room " + room.room_number));
   const sub = el("div", "hint");
+  const floorParts = formatFloorParts({
+    floor_number: room.floor_number,
+    name: room.floor_name,
+  });
   sub.append(
-    document.createTextNode(room.room_type + " - Floor " + room.floor_number + " (" + room.floor_name + ")"),
+    document.createTextNode(room.room_type + " · " + floorParts.inline)
   );
   left.append(sub);
   const statusWrap = el("div", "actions");
@@ -443,10 +527,9 @@ function renderRoomDetail(room, history, todayInfo, locks) {
 
   const info = el("div", "info-grid");
   info.append(
-    infoItem("Branch", room.branch_location || "#" + room.branch_id),
+    infoItem("Branch", room.branch_location || "-"),
     infoItem("Category", room.room_type),
-    infoItem("Floor", "Floor " + room.floor_number + " - " + room.floor_name),
-    infoItem("Room ID", "#" + room.id)
+    infoItem("Floor", floorParts.inline)
   );
   card.append(info);
 
@@ -565,7 +648,7 @@ function renderHistoryTable(container, history) {
   for (const h of history) {
     const tr = el("tr");
     for (const value of [
-      h.customer_name + " (#" + h.customer_id + ")",
+      h.customer_name,
       h.customer_phone,
       h.check_in_date,
       h.check_out_date,
