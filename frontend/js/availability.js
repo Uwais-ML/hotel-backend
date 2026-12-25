@@ -10,8 +10,8 @@ import {
   formValues,
   refreshApp,
   showMessage,
-  uploadFile,
 } from "./core.js";
+import { extractAadhaarLocally } from "./local_ocr.js";
 
 export function defaultDates() {
   const checkIn = $("availability-check-in");
@@ -264,9 +264,11 @@ function addGuestRow() {
       return;
     }
     status.className = "hint guest-ocr-status";
-    status.textContent = "Reading the Aadhaar card...";
+    status.textContent = "Scanning Aadhaar card on your device...";
     try {
-      const data = await uploadFile("/bookings/extract-aadhaar", file);
+      const data = await extractAadhaarLocally(file, (msg) => {
+        status.textContent = msg;
+      });
       const nameInput = row.querySelector('[data-field="name"]');
       const aadhaarInput = row.querySelector('[data-field="aadhaar_number"]');
       if (data.name) nameInput.value = data.name;
@@ -279,7 +281,7 @@ function addGuestRow() {
         status.textContent = data.message;
       }
     } catch (err) {
-      fail("Could not read the card: " + err.message + " Please type the details yourself.");
+      fail("Could not run local OCR: " + err.message + " Please type the details yourself.");
     }
   });
 }
