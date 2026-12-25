@@ -16,22 +16,55 @@ function statCard(value, label, href, accentClass = "accent-neutral", suffix = "
 }
 
 function occupancyRingCard(pct, occupied, total, href) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  const r = 25;
+  const circumference = 2 * Math.PI * r;
+  const targetOffset = circumference * (1 - clamped / 100);
+
   const card = el("a", "stat-card stat-card-ring accent-primary");
   card.href = href;
+  card.setAttribute(
+    "aria-label",
+    "Occupancy today: " + clamped + "% (" + occupied + " of " + total + " rooms)"
+  );
 
-  const wrapper = el("div", "progress-ring-wrapper");
-  const prog = document.createElement("progress");
-  prog.className = "progress-ring";
-  prog.max = 100;
-  prog.value = pct;
-  prog.setAttribute("aria-label", "Occupancy today");
-  prog.setAttribute("aria-valuetext", pct + "% occupied (" + occupied + " of " + total + " rooms)");
-  // Direct CSS var sync so Firefox/Safari animate/render cleanly without attr() type support.
-  prog.style.setProperty("--value", String(pct));
+  const wrapper = el("div", "occ-ring-wrapper");
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "occ-ring");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("width", "56");
+  svg.setAttribute("height", "56");
+  svg.setAttribute("aria-hidden", "true");
 
-  const center = el("div", "progress-ring-content", pct + "%");
+  const track = document.createElementNS(svgNS, "circle");
+  track.setAttribute("class", "occ-ring-track");
+  track.setAttribute("cx", "32");
+  track.setAttribute("cy", "32");
+  track.setAttribute("r", String(r));
+  track.setAttribute("fill", "none");
+  track.setAttribute("stroke-width", "6");
+
+  const fill = document.createElementNS(svgNS, "circle");
+  fill.setAttribute("class", "occ-ring-fill");
+  fill.setAttribute("cx", "32");
+  fill.setAttribute("cy", "32");
+  fill.setAttribute("r", String(r));
+  fill.setAttribute("fill", "none");
+  fill.setAttribute("stroke-width", "6");
+  fill.setAttribute("stroke-linecap", clamped > 0 ? "round" : "butt");
+  fill.setAttribute("stroke-dasharray", circumference.toFixed(2));
+  fill.setAttribute("stroke-dashoffset", circumference.toFixed(2));
+
+  if (clamped === 0) {
+    fill.style.opacity = "0";
+  }
+
+  svg.append(track, fill);
+
+  const center = el("div", "occ-ring-content", clamped + "%");
   center.setAttribute("aria-hidden", "true");
-  wrapper.append(prog, center);
+  wrapper.append(svg, center);
 
   const meta = el("div", "ring-meta");
   meta.append(
@@ -39,6 +72,12 @@ function occupancyRingCard(pct, occupied, total, href) {
     el("div", "ring-sub", occupied + " of " + total + " rooms")
   );
   card.append(wrapper, meta);
+
+  if (clamped > 0) {
+    requestAnimationFrame(() => {
+      fill.setAttribute("stroke-dashoffset", targetOffset.toFixed(2));
+    });
+  }
   return card;
 }
 
