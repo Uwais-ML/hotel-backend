@@ -16,7 +16,7 @@ from AI.rag import ParentChildChunker
 from AI.rag.ingest import ingest_document
 from backend.deps import require_permission
 from backend.helpers import _all, _one, _require_business_id
-from backend.tables import audit_log, bookings, branches, invoices, payment_links, resources, rooms, stays
+from backend.tables import audit_log, bookings, branches, employees, invoices, payment_links, resources, rooms, stays
 from db.database import get_connection
 
 router = APIRouter()
@@ -55,7 +55,7 @@ def _lookup_booking_db(caller: CallerContext, query: str) -> dict[str, Any]:
 
     if stay_rows:
         active = [
-            f"{bk_map.get(s['booking_id'], {}).get('primary_guest_name') or 'Guest'} in Room {room_map.get(s['room_id'], s['room_id'])} ({br_map.get(s['branch_id'], 'Branch')}, {s['status']}, {s['check_in_date']} to {s['check_out_date']})"
+            f"{bk_map.get(s.get('booking_id'), {}).get('primary_guest_name') or 'Guest'} in Room {room_map.get(s.get('room_id'), s.get('room_id'))} ({br_map.get(s.get('branch_id'), 'Branch')}, {s.get('status') or 'booked'}, {s.get('check_in_date')} to {s.get('check_out_date')})"
             for s in stay_rows[:10]
         ]
         return {"status": "found", "count": len(stay_rows), "summary": "Stays: " + "; ".join(active)}
@@ -162,19 +162,42 @@ async def upload_ai_document(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _caller_from_user(user: dict[str, Any], biz_id: int) -> CallerContext:
+    """Deterministically extract business_id, branch_id, employee_id, and live DB permissions."""
+    user_type = user.get("user_type") or "employee"
+    perms = list(user.get("permissions") or [])
+    branch_id = user.get("branch_id")
+    role = str(user.get("role") or "staff")
+    if user_type == "employee":
+        with get_connection() as conn:
+            emp = _one(
+                conn.execute(
+                    select(employees).where(
+                        employees.c.id == int(user["id"]),
+                        employees.c.business_id == biz_id,
+                    )
+                )
+            )
+            if emp:
+                perms = list(emp.get("permissions") or [])
+                branch_id = emp.get("branch_id")
+                role = str(emp.get("role") or role)
+    return CallerContext(
+        business_id=biz_id,
+        user_type=user_type,
+        user_id=int(user["id"]),
+        role=role,
+        branch_id=branch_id,
+        permissions=perms,
+    )
+
+
 @router.post("/ai/chat")
 async def ai_chat(
     payload: AiChatIn, user: dict[str, Any] = Depends(require_permission)
 ) -> dict[str, Any]:
     biz_id = _require_business_id(user)
-    caller = CallerContext(
-        business_id=biz_id,
-        user_type=user.get("user_type") or "employee",
-        user_id=int(user["id"]),
-        role=str(user.get("role") or "staff"),
-        branch_id=user.get("branch_id"),
-        permissions=list(user.get("permissions") or []),
-    )
+    caller = _caller_from_user(user, biz_id)
     statuses: list[str] = []
     tokens: list[str] = []
     try:
@@ -200,14 +223,7 @@ async def ai_chat_stream(
     payload: AiChatIn, user: dict[str, Any] = Depends(require_permission)
 ) -> StreamingResponse:
     biz_id = _require_business_id(user)
-    caller = CallerContext(
-        business_id=biz_id,
-        user_type=user.get("user_type") or "employee",
-        user_id=int(user["id"]),
-        role=str(user.get("role") or "staff"),
-        branch_id=user.get("branch_id"),
-        permissions=list(user.get("permissions") or []),
-    )
+    caller = _caller_from_user(user, biz_id)
 
     async def event_gen():
         try:

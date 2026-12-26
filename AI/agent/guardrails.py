@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from db.database import endpoint_matches
+
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB hard limit
 ALLOWED_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_TOOL_CALLS_PER_TURN = 4
@@ -60,6 +62,14 @@ def check_input_guardrails(text: str, caller: CallerContext | None = None) -> No
             raise PermissionError("Blocked by RBAC guardrail: only a CEO can access CEO or cross-branch personal data.")
 
 
+TOOL_REQUIRED_ENDPOINTS: dict[str, tuple[str, ...]] = {
+    "lookup_booking_status": ("GET /stays", "GET /bookings"),
+    "verify_payment_status": ("GET /payment-links", "GET /billing/invoices"),
+    "check_branch_resources": ("GET /resources",),
+    "get_branch_history": ("GET /tasks", "GET /tickets"),
+}
+
+
 def check_tool_rbac(caller: CallerContext, tool_name: str) -> None:
     if caller.user_type == "ceo":
         return
@@ -67,9 +77,13 @@ def check_tool_rbac(caller: CallerContext, tool_name: str) -> None:
         if tool_name not in ("lookup_booking_status", "verify_payment_status", "check_branch_resources", "search_documents", "get_parent_context"):
             raise PermissionError(f"RBAC blocked tool '{tool_name}' for customer.")
         return
-    # Employee / Manager: enforce branch-scoped tools
-    if tool_name == "get_branch_history" and "*" not in caller.permissions and "GET /audit" not in caller.permissions and caller.role.lower() not in ("manager", "branch manager"):
-        raise PermissionError("RBAC blocked branch history access for this employee.")
+    # Employee / Manager / Watchman: verify live DB endpoint permissions before tool execution.
+    required = TOOL_REQUIRED_ENDPOINTS.get(tool_name)
+    if required and "*" not in caller.permissions:
+        if not any(endpoint_matches(caller.permissions, *ep.split(" ", 1)) for ep in required):
+            raise PermissionError(
+                f"RBAC blocked: your role ({caller.role}) lacks endpoint access ({' or '.join(required)})."
+            )
 
 
 def enforce_payment_truth(answer: str, verified_payment: dict[str, Any] | None) -> str:
