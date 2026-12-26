@@ -171,6 +171,7 @@ const FEATURE_GROUPS = [
     items: {
       "GET /ai/usage": "View AI token usage & quota",
       "POST /ai/chat": "Use AI Operations Assistant",
+      "POST /ai/chat/stream": "Stream answers from the AI Operations Assistant",
       "POST /ai/documents": "Upload hotel knowledge documents",
     },
   },
@@ -334,6 +335,7 @@ const AUTO_PAIRS = {
   "POST /employees": ["GET /employees", "GET /employees/{employee_id}", "GET /branches"],
   "PATCH /employees/{employee_id}": ["GET /employees", "GET /employees/{employee_id}"],
   "DELETE /employees/{employee_id}": ["GET /employees", "GET /employees/{employee_id}"],
+  "POST /ai/chat": ["POST /ai/chat/stream"],
   "POST /ceos": ["GET /ceos"],
   "POST /notifications/{notification_id}/read": ["GET /notifications"],
 };

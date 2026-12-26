@@ -74,6 +74,88 @@
           "query": { "type": "string", "minLength": 1, "maxLength": 120 }
         }
       }
+    },
+    {
+      "name": "manage_branch_layout",
+      "description": "Read the layout of a branch: floor count, room count, and rooms per floor. Read-only; it never changes data.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    {
+      "name": "create_branch",
+      "description": "Create a new hotel branch. A CEO creates it at once. An employee request raises an approval ticket for the CEO. Ask the user for the location if it is missing.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["location"],
+        "properties": {
+          "location": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "timezone": { "type": "string", "maxLength": 60 },
+          "normal_rooms_available": { "type": "integer", "minimum": 0, "maximum": 100000 },
+          "deluxe_rooms_available": { "type": "integer", "minimum": 0, "maximum": 100000 },
+          "reason": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    },
+    {
+      "name": "add_rooms",
+      "description": "Add one or more rooms to a floor of a branch. If floor_number does not exist, it adds the floor first. Omit room_number to add only the floor. A CEO applies it at once. An employee raises an approval ticket for the CEO. Ask for floor_number or room_number when they are missing.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["floor_number"],
+        "properties": {
+          "floor_number": { "type": "integer", "minimum": -5, "maximum": 200 },
+          "room_number": { "type": "string", "maxLength": 20 },
+          "count": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "room_type": { "type": "string", "maxLength": 50 },
+          "facilities": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "maxLength": 60 }
+          },
+          "packages": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "maxLength": 60 }
+          },
+          "notes": { "type": "string", "maxLength": 2000 },
+          "branch": { "type": "string", "maxLength": 255 },
+          "reason": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    },
+    {
+      "name": "raise_ticket",
+      "description": "Raise an approval ticket for a CEO to accept or decline. Use it for changes that the other tools do not cover (for example action 'PATCH /employees/{employee_id}' with target_id and payload). Employees only; CEOs act directly.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action"],
+        "properties": {
+          "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "target_id": { "type": "integer", "minimum": 1, "maximum": 1000000000 },
+          "payload": { "type": "object" },
+          "reason": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    },
+    {
+      "name": "list_tickets",
+      "description": "List approval tickets with their status (pending, accepted, declined). Employees see their own tickets. CEOs see all tickets in the business.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": { "type": "string", "maxLength": 20 }
+        }
+      }
     }
   ]
 }

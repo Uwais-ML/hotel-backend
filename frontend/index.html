@@ -768,6 +768,7 @@
           <div class="card">
             <h2>CRM Agent</h2>
             <p class="hint">Use the floating CRM Agent window in the bottom-right corner from any screen.</p>
+            <p class="hint">The agent can add rooms, create branches, raise approval tickets and check their status, plus answer booking, payment and stock questions.</p>
           </div>
         </section>
       </main>
@@ -792,7 +793,14 @@
         </div>
       </div>
       <div id="ai-chat-feed" class="crm-agent-feed">
-        <p class="empty">Ask about hotel SOPs, bookings, Razorpay verification, or branch resources.</p>
+        <p class="empty">Ask me to add rooms, create a branch, raise a ticket, or check bookings, payments and stock.</p>
+      </div>
+      <div class="crm-agent-suggestions" id="ai-suggestions" aria-label="Quick suggestions">
+        <button type="button" data-prompt="Add 5 rooms on floor 2 starting 201">Add rooms</button>
+        <button type="button" data-prompt="Create branch Pune">Create branch</button>
+        <button type="button" data-prompt="Raise a ticket for POST /employees">Raise ticket</button>
+        <button type="button" data-prompt="Show my tickets">My tickets</button>
+        <button type="button" data-prompt="How many rooms in my branch?">Branch layout</button>
       </div>
       <details class="crm-agent-upload">
         <summary>Upload hotel doc (PDF, Image, Text &middot; Max 5 MB)</summary>

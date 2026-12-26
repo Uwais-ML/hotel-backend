@@ -126,11 +126,27 @@ async def openrouter_stream(
         raise RuntimeError("OPENROUTER_API_KEY is not configured")
 
     chosen_model = model or os.getenv("OPENROUTER_MODEL", DEFAULT_OPENROUTER_MODEL)
+    # The agent keeps internal tool roles; OpenAI-style chat APIs only accept
+    # user/assistant/system roles, so present tool results as user context.
+    chat_messages: list[dict[str, str]] = []
+    for message in messages:
+        role = message.get("role", "user")
+        content = message.get("content", "")
+        if role in ("tool", "tool_parent"):
+            tool_name = message.get("tool_name") or "tool"
+            chat_messages.append(
+                {
+                    "role": "user",
+                    "content": f"[Result of {tool_name}]\n{content}\nUse this result to answer the user or call another tool.",
+                }
+            )
+        else:
+            chat_messages.append({"role": role, "content": content})
     payload = {
         "model": chosen_model,
         "stream": True,
         "temperature": 0.0,
-        "messages": [{"role": "system", "content": system_prompt}, *messages],
+        "messages": [{"role": "system", "content": system_prompt}, *chat_messages],
     }
     headers = {
         "Authorization": f"Bearer {api_key}",

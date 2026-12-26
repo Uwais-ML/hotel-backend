@@ -83,7 +83,7 @@ const PAGE_PERMISSIONS = {
   tasks: ["GET /tasks"],
   billing: ["GET /billing/invoices", "GET /payment-links"],
   whatsapp: ["GET /whatsapp/messages", "GET /whatsapp/templates"],
-  ai: ["POST /ai/chat"],
+  ai: ["POST /ai/chat", "POST /ai/chat/stream"],
 };
 
 const BOTTOM_NAV_ORDER = [

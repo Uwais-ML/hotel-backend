@@ -67,6 +67,20 @@ TOOL_REQUIRED_ENDPOINTS: dict[str, tuple[str, ...]] = {
     "verify_payment_status": ("GET /payment-links", "GET /billing/invoices"),
     "check_branch_resources": ("GET /resources",),
     "get_branch_history": ("GET /tasks", "GET /tickets"),
+    "manage_branch_layout": (
+        "GET /branches/{branch_id}/layout",
+        "GET /rooms",
+        "GET /floors",
+        "GET /branches",
+    ),
+    "create_branch": ("POST /branches",),
+    "add_rooms": (
+        "POST /rooms",
+        "POST /rooms/bulk",
+        "POST /floors",
+        "GET /floors",
+    ),
+    "raise_ticket": ("POST /tickets",),
 }
 
 
@@ -155,4 +169,18 @@ def parse_and_validate_tool_call(raw_output: str) -> dict[str, Any] | None:
         elif expected_type == "integer":
             if not isinstance(v, int) or isinstance(v, bool) or v < spec.get("minimum", -10**9) or v > spec.get("maximum", 10**9):
                 raise ValueError(f"Invalid integer argument '{k}'")
+        elif expected_type == "array":
+            if not isinstance(v, list) or len(v) > spec.get("maxItems", 1000):
+                raise ValueError(f"Invalid array argument '{k}'")
+            item_spec = spec.get("items", {})
+            for item in v:
+                if item_spec.get("type") == "string":
+                    if not isinstance(item, str) or len(item) > item_spec.get("maxLength", 10_000):
+                        raise ValueError(f"Invalid item in array argument '{k}'")
+                elif item_spec.get("type") == "integer":
+                    if not isinstance(item, int) or isinstance(item, bool):
+                        raise ValueError(f"Invalid item in array argument '{k}'")
+        elif expected_type == "object":
+            if not isinstance(v, dict):
+                raise ValueError(f"Invalid object argument '{k}'")
     return {"tool": name, "arguments": args}

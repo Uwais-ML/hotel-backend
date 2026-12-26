@@ -1731,6 +1731,30 @@ th { color: var(--text-muted); font-weight: 600; white-space: nowrap; background
   gap: 6px;
 }
 
+.crm-agent-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+}
+
+.crm-agent-suggestions button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.crm-agent-suggestions button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 .crm-agent-form {
   display: flex;
   gap: 8px;

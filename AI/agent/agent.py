@@ -28,6 +28,14 @@ _GUARDRAIL_TEXT = (_AGENT_DIR / "guardrail.json").read_text(encoding="utf-8")
 
 SYSTEM_PROMPT = f"""You are the Hotel CRM Operations Assistant.
 Answer clearly and concisely using the hotel documents and context provided.
+You help hotel staff run daily work:
+- Add rooms and floors to a branch with add_rooms.
+- Create a new branch with create_branch.
+- Raise an approval ticket with raise_ticket, and check ticket status with list_tickets.
+- Check bookings, payments, resources, layout and branch history with the read tools.
+For employees, every write (add rooms, create branch, other changes) MUST go through a ticket for CEO approval.
+The tools do that for you, so never promise that a change is applied for an employee until the CEO accepts the ticket.
+If a required detail is missing (for example the branch location or floor number), ask the user for it instead of guessing.
 You may call tools using: <tool_call>{{"tool": "<name>", "arguments": {{...}}}}</tool_call>
 
 tools_schema.json:
@@ -51,6 +59,11 @@ class HotelAgent:
         resource_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
         history_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
         layout_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
+        create_branch_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        add_rooms_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        raise_ticket_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_tickets_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        intent_fn: Callable[[str], tuple[str, dict[str, Any]] | None] | None = None,
         max_tool_calls: int = MAX_TOOL_CALLS_PER_TURN,
     ) -> None:
         self.store = store
@@ -62,6 +75,11 @@ class HotelAgent:
         self.resource_lookup_fn = resource_lookup_fn
         self.history_lookup_fn = history_lookup_fn
         self.layout_fn = layout_fn
+        self.create_branch_fn = create_branch_fn
+        self.add_rooms_fn = add_rooms_fn
+        self.raise_ticket_fn = raise_ticket_fn
+        self.list_tickets_fn = list_tickets_fn
+        self.intent_fn = intent_fn
         self.max_tool_calls = min(max_tool_calls, MAX_TOOL_CALLS_PER_TURN)
         self.history_buffer: dict[tuple[int, str], deque[dict[str, str]]] = {}
 
@@ -106,6 +124,25 @@ class HotelAgent:
             return self.layout_fn(caller, args["query"]) if self.layout_fn else {
                 "summary": "Branch layout checked.",
             }
+        if tool_name == "create_branch":
+            return self.create_branch_fn(caller, args) if self.create_branch_fn else {
+                "status": "error",
+                "summary": "Branch creation is not connected.",
+            }
+        if tool_name == "add_rooms":
+            return self.add_rooms_fn(caller, args) if self.add_rooms_fn else {
+                "status": "error",
+                "summary": "Room creation is not connected.",
+            }
+        if tool_name == "raise_ticket":
+            return self.raise_ticket_fn(caller, args) if self.raise_ticket_fn else {
+                "status": "error",
+                "summary": "Ticket creation is not connected.",
+            }
+        if tool_name == "list_tickets":
+            return self.list_tickets_fn(caller, args) if self.list_tickets_fn else {
+                "summary": "Ticket lookup is not connected.",
+            }
         raise ValueError(f"Unsupported tool: {tool_name}")
 
     async def _default_planner_stream(
@@ -114,6 +151,11 @@ class HotelAgent:
         last = messages[-1]
         if last["role"] == "user":
             q = last["content"].lower()
+            intent = self.intent_fn(last["content"]) if self.intent_fn else None
+            if intent is not None:
+                t_name, t_args = intent
+                yield "<tool_call>" + json.dumps({"tool": t_name, "arguments": t_args}) + "</tool_call>"
+                return
             if any(w in q for w in ("pay", "paid", "payment", "razorpay", "invoice")):
                 yield "<tool_call>" + json.dumps({"tool": "verify_payment_status", "arguments": {"booking_ref": last["content"][:80]}}) + "</tool_call>"
             elif any(w in q for w in ("resource", "soap", "towel", "coffee", "stock")):
@@ -147,6 +189,25 @@ class HotelAgent:
         check_input_guardrails(query, caller)
         user_key = f"{caller.user_type}:{caller.user_id}"
         self.meter.record(caller.business_id, self.meter.estimate_tokens(query))
+        history = self.history_buffer.setdefault((caller.business_id, user_key), deque(maxlen=10))
+
+        # Write/action commands are handled straight away with live validation
+        # and the real ticket flow, before any cache or LLM can skip the action.
+        intent = self.intent_fn(query) if self.intent_fn else None
+        if intent is not None:
+            t_name, t_args = intent
+            yield self._status(f"Agent is running {t_name.replace('_', ' ')}...")
+            result = self._execute_tool(caller, t_name, t_args)
+            action_text = mask_sensitive_output(
+                str(result.get("summary") or f"Status: {result.get('status', 'ok')}.")
+            )
+            for word in action_text.split(" "):
+                yield self._token(word + " ")
+                await asyncio.sleep(0)
+            self.meter.record(caller.business_id, self.meter.estimate_tokens(action_text))
+            history.append({"role": "user", "content": query})
+            history.append({"role": "assistant", "content": action_text})
+            return
 
         yield self._status("Agent is checking semantic cache...")
         cached = self.cache.lookup(caller.business_id, user_key, query)
@@ -156,7 +217,6 @@ class HotelAgent:
             yield self._token(mask_sensitive_output(answer))
             return
 
-        history = self.history_buffer.setdefault((caller.business_id, user_key), deque(maxlen=10))
         messages: list[dict[str, str]] = [*list(history), {"role": "user", "content": query}]
         tool_calls_used = 0
         verified_payment: dict[str, Any] | None = None
@@ -171,8 +231,21 @@ class HotelAgent:
             pre_tool = ("check_branch_resources", {"query": query[:100]})
         elif any(w in q_low for w in ("history", "previous", "audit", "happened")):
             pre_tool = ("get_branch_history", {"query": query[:100]})
-        elif any(w in q_low for w in ("how many room", "how many floor", "add ", "floor", "floors")) and ("room" in q_low or "floor" in q_low):
-            pre_tool = ("manage_branch_layout", {"query": query[:150]})
+        elif any(
+            w in q_low
+            for w in (
+                "how many room",
+                "how many floor",
+                "room count",
+                "floor count",
+                "branch layout",
+                "show layout",
+                "view layout",
+                "list floor",
+                "list room",
+            )
+        ) and not any(w in q_low for w in ("add ", "create ", "delete ", "remove ", "raise ")):
+            pre_tool = ("manage_branch_layout", {"query": query[:200]})
         elif any(w in q_low for w in ("book", "room", "stay", "customer", "guest", "occupied", "vacant", "checkout", "check-out")):
             pre_tool = ("lookup_booking_status", {"query": query[:100]})
 

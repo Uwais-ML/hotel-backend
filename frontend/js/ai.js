@@ -55,6 +55,19 @@ const expandBtn = $("crm-agent-expand");
 if (expandBtn) expandBtn.addEventListener("click", toggleCrmAgentExpand);
 const closeBtn = $("crm-agent-close");
 if (closeBtn) closeBtn.addEventListener("click", () => toggleCrmAgent(false));
+const suggestions = $("ai-suggestions");
+if (suggestions) {
+  suggestions.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-prompt]");
+    if (!btn) return;
+    const input = $("ai-chat-input");
+    const form = $("ai-chat-form");
+    if (!input || !form) return;
+    input.value = btn.dataset.prompt || "";
+    if (form.requestSubmit) form.requestSubmit();
+    else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+  });
+}
 
 function escapeHtml(str) {
   return String(str || "")
@@ -106,6 +119,7 @@ $("ai-chat-form").addEventListener("submit", async (e) => {
   const input = $("ai-chat-input");
   const query = (input.value || "").trim();
   if (!query) return;
+  if (suggestions) suggestions.classList.add("hidden");
   appendChatMessage("user", query);
   input.value = "";
 
