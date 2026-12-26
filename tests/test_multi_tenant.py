@@ -352,6 +352,8 @@ def test_cross_tenant_isolation_every_resource(client, db_engine):
 
     # Billing, Payment Links & WhatsApp CRM isolation
     hb = _auth(b["ceo_token"])
+    assert client.get(f"/billing/bookings/{b['booking_id']}/preview", headers=ha).status_code == 404
+    assert client.get(f"/exports/csv?branch_id={b['branch_id']}", headers=ha).status_code == 404
     inv_b = client.post("/billing/invoices", json={"booking_id": b["booking_id"]}, headers=hb).json()
     assert all(x["id"] != inv_b["id"] for x in client.get("/billing/invoices", headers=ha).json())
     assert client.post("/billing/invoices", json={"booking_id": b["booking_id"]}, headers=ha).status_code == 404
@@ -595,8 +597,10 @@ TENANT_COVERED_ROUTES = {
     ("POST", "/billing/settings"),
     ("GET", "/billing/invoices"),
     ("POST", "/billing/invoices"),
+    ("GET", "/billing/bookings/{booking_id}/preview"),
     ("GET", "/payment-links"),
     ("POST", "/payment-links"),
+    ("GET", "/exports/csv"),
     ("GET", "/whatsapp/config"),
     ("POST", "/whatsapp/embedded-signup"),
     ("GET", "/whatsapp/templates"),

@@ -1,6 +1,6 @@
 // GST Billing, Invoices, and Payment Links page.
 
-import { $, actionButton, api, cell, clearMessage, formatWhen, isCeo, showMessage } from "./core.js";
+import { $, actionButton, api, cell, clearMessage, formatWhen, getToken, isCeo, showMessage, store } from "./core.js";
 import { openDrawer } from "./ui.js";
 
 function renderPrintableInvoice(inv, settings) {
@@ -38,6 +38,48 @@ function renderPrintableInvoice(inv, settings) {
 }
 
 let cachedSettings = {};
+let currentPreview = null;
+
+function renderPreviewSummary() {
+  const box = $("billing-preview-box");
+  if (!box) return;
+  if (!currentPreview) {
+    box.classList.add("hidden");
+    return;
+  }
+  const rateVal = Number($("billing-room-rate").value || 0);
+  const extraVal = Number($("billing-extra-charges").value || 0);
+  const nights = currentPreview.nights || 1;
+  const roomCount = (currentPreview.rooms && currentPreview.rooms.length) || 1;
+  const effectiveSubtotal = rateVal > 0 ? rateVal * nights * roomCount + extraVal : currentPreview.subtotal + extraVal;
+  const gstRate = Number(cachedSettings.gst_rate != null ? cachedSettings.gst_rate : currentPreview.gst_rate || 12);
+  const tax = effectiveSubtotal * (gstRate / 100);
+  const total = effectiveSubtotal + tax;
+  const roomList = (currentPreview.rooms || []).map((r) => `Room ${r.room_number} (INR ${r.rate}/night)`).join(", ") || "Standard room";
+  box.classList.remove("hidden");
+  box.innerHTML = `<strong>${currentPreview.code}</strong> &middot; ${nights} night(s) &middot; ${roomList}<br>Subtotal: <strong>INR ${effectiveSubtotal.toFixed(2)}</strong> + GST (${gstRate}%): <strong>INR ${tax.toFixed(2)}</strong> = Total: <strong>INR ${total.toFixed(2)}</strong>`;
+}
+
+async function refreshBookingPreview() {
+  const sel = $("billing-booking-select");
+  const bookingId = sel ? Number(sel.value) : 0;
+  if (!bookingId) {
+    currentPreview = null;
+    renderPreviewSummary();
+    return;
+  }
+  try {
+    const { data } = await api("GET", `/billing/bookings/${bookingId}/preview`);
+    currentPreview = data;
+    if (data.rooms && data.rooms.length && !$("billing-room-rate").value) {
+      $("billing-room-rate").value = data.rooms[0].rate;
+    }
+    renderPreviewSummary();
+  } catch {
+    currentPreview = null;
+    renderPreviewSummary();
+  }
+}
 
 export async function loadBilling() {
   try {
@@ -71,6 +113,23 @@ export async function loadBilling() {
           opt.value = b.id;
           opt.textContent = `${b.code || "Booking #" + b.id} · ${b.primary_guest_name || "Guest"} (${b.check_in_date})`;
           bookingSelect.append(opt);
+        }
+      }
+      $("billing-room-rate").value = "";
+      await refreshBookingPreview();
+    }
+
+    const exportWrap = $("export-branch-wrap");
+    const exportSelect = $("export-branch-select");
+    if (exportWrap && exportSelect) {
+      exportWrap.classList.toggle("hidden", !isCeo());
+      if (isCeo()) {
+        exportSelect.innerHTML = '<option value="">All Branches</option>';
+        for (const br of store.branches || []) {
+          const opt = document.createElement("option");
+          opt.value = br.id;
+          opt.textContent = br.location;
+          exportSelect.append(opt);
         }
       }
     }
@@ -185,6 +244,13 @@ $("billing-settings-form").addEventListener("submit", async (e) => {
   }
 });
 
+$("billing-booking-select").addEventListener("change", () => {
+  $("billing-room-rate").value = "";
+  refreshBookingPreview();
+});
+$("billing-room-rate").addEventListener("input", renderPreviewSummary);
+$("billing-extra-charges").addEventListener("input", renderPreviewSummary);
+
 $("billing-create-invoice-btn").addEventListener("click", async () => {
   const bookingId = Number($("billing-booking-select").value);
   if (!bookingId) {
@@ -194,7 +260,11 @@ $("billing-create-invoice-btn").addEventListener("click", async () => {
   try {
     clearMessage();
     const interstate = $("billing-interstate").checked;
-    const { data } = await api("POST", "/billing/invoices", { booking_id: bookingId, interstate });
+    const rateVal = Number($("billing-room-rate").value || 0);
+    const extraVal = Number($("billing-extra-charges").value || 0);
+    const payload = { booking_id: bookingId, interstate, extra_charges: extraVal };
+    if (rateVal > 0) payload.room_rate_override = rateVal;
+    const { data } = await api("POST", "/billing/invoices", payload);
     showMessage("GST Invoice " + data.invoice_number + " issued.", "ok");
     await loadBilling();
   } catch (err) {
@@ -210,9 +280,32 @@ $("billing-create-link-btn").addEventListener("click", async () => {
   }
   try {
     clearMessage();
-    const { data } = await api("POST", "/payment-links", { booking_id: bookingId });
+    const rateVal = Number($("billing-room-rate").value || 0);
+    const extraVal = Number($("billing-extra-charges").value || 0);
+    const payload = { booking_id: bookingId, extra_charges: extraVal };
+    if (rateVal > 0) payload.room_rate_override = rateVal;
+    const { data } = await api("POST", "/payment-links", payload);
     showMessage("Payment link created for INR " + Number(data.amount).toFixed(2) + ".", "ok");
     await loadBilling();
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
+});
+
+$("billing-export-csv-btn").addEventListener("click", async () => {
+  try {
+    clearMessage();
+    const branchId = isCeo() ? $("export-branch-select").value : "";
+    const url = branchId ? `/exports/csv?branch_id=${encodeURIComponent(branchId)}` : "/exports/csv";
+    const res = await fetch(url, { headers: { Authorization: "Bearer " + getToken() } });
+    if (!res.ok) throw new Error("Failed to export CSV");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = branchId ? `hotel-export-branch-${branchId}.csv` : "hotel-export.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showMessage("CSV exported.", "ok");
   } catch (err) {
     showMessage(err.message, "error");
   }

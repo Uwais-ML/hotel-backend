@@ -657,10 +657,27 @@
             <h2>Issue GST Invoice or Payment Link</h2>
             <div class="inline-form">
               <label>Booking <select id="billing-booking-select"></select></label>
+              <label>Room Price / Night (INR) <input type="number" id="billing-room-rate" step="1" min="1" placeholder="Auto from room"></label>
+              <label>Extra Charges (INR) <input type="number" id="billing-extra-charges" step="1" min="0" value="0"></label>
               <label class="check-line"><input type="checkbox" id="billing-interstate"> Interstate (IGST)</label>
-              <div class="actions">
+              <div class="actions span-2">
                 <button type="button" id="billing-create-invoice-btn" class="primary">Issue GST Invoice</button>
                 <button type="button" id="billing-create-link-btn">Create Razorpay Link</button>
+              </div>
+            </div>
+            <div id="billing-preview-box" class="panel hidden"></div>
+          </div>
+
+          <div class="card">
+            <h2>Export Hotel Data (CSV)</h2>
+            <div class="inline-form">
+              <label id="export-branch-wrap">Branch
+                <select id="export-branch-select">
+                  <option value="">All Branches</option>
+                </select>
+              </label>
+              <div class="actions">
+                <button type="button" id="billing-export-csv-btn" class="primary">Download CSV Export</button>
               </div>
             </div>
           </div>

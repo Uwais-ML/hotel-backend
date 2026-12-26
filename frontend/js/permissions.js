@@ -145,8 +145,10 @@ const FEATURE_GROUPS = [
       "POST /billing/settings": "Update GST billing settings",
       "GET /billing/invoices": "View GST invoices",
       "POST /billing/invoices": "Issue GST invoices",
+      "GET /billing/bookings/{booking_id}/preview": "Inspect room price & GST breakdown",
       "GET /payment-links": "View payment links",
       "POST /payment-links": "Create Razorpay payment links",
+      "GET /exports/csv": "Export branch data (CSV)",
     },
   },
   {
