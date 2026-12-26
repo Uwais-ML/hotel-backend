@@ -25,7 +25,7 @@ from backend.models import (
     RoomCategoryCreate,
     RoomCreate,
 )
-from backend.services.tickets import WRITE_METHODS, _raise_ticket
+from backend.services.tickets import WRITE_METHODS, _is_expired, _raise_ticket
 from backend.tables import (
     audit_log,
     bookings,
@@ -624,21 +624,44 @@ def _list_tickets_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, A
     status = str(args.get("status") or "").strip().lower() or None
     if status and status not in ("pending", "accepted", "declined"):
         return {"status": "needs_info", "summary": "Ticket status must be pending, accepted or declined."}
+    ticket_id: int | None = None
+    if args.get("ticket_id") is not None:
+        try:
+            ticket_id = int(args["ticket_id"])
+        except (TypeError, ValueError):
+            return {"status": "needs_info", "summary": "The ticket ID must be a number."}
     with get_connection() as conn:
         query = select(tickets).where(tickets.c.business_id == caller.business_id)
         if caller.user_type != "ceo":
             query = query.where(tickets.c.requested_by == caller.user_id)
-        if status:
+        if ticket_id is not None:
+            query = query.where(tickets.c.id == ticket_id)
+        elif status:
             query = query.where(tickets.c.status == status)
-        rows = _all(conn.execute(query.order_by(tickets.c.id.desc()).limit(10)))
+        rows = _all(conn.execute(query.order_by(tickets.c.id.desc()).limit(1 if ticket_id is not None else 10)))
     if not rows:
+        if ticket_id is not None:
+            return {"status": "none", "count": 0, "summary": f"Ticket #{ticket_id} was not found for your business."}
         suffix = f" with status {status}" if status else ""
         return {"status": "none", "count": 0, "summary": f"No tickets found{suffix}."}
-    lines = [
-        f"#{r['id']} {r['status']} — {r['action']} ({(r.get('reason') or '').strip() or 'no reason'})"
-        for r in rows
-    ]
-    return {"status": "ok", "count": len(rows), "summary": "Recent tickets: " + "; ".join(lines) + "."}
+    lines = []
+    for r in rows:
+        line = f"#{r['id']} {r['status']} — {r['action']} ({(r.get('reason') or '').strip() or 'no reason'})"
+        if ticket_id is not None:
+            note = (r.get("review_note") or "").strip()
+            if note:
+                line += f" [note: {note}]"
+        lines.append(line)
+    if ticket_id is not None:
+        return {"status": "ok", "count": 1, "summary": "Ticket: " + lines[0] + "."}
+    summary = "Recent tickets: " + "; ".join(lines) + "."
+    if caller.user_type == "ceo":
+        pending = sum(1 for r in rows if r["status"] == "pending" and not _is_expired(r))
+        if pending:
+            summary += f" {pending} pending ticket(s) need your approval on the Tickets page."
+        else:
+            summary += " No pending tickets need your approval right now."
+    return {"status": "ok", "count": len(rows), "summary": summary}
 
 
 _WORD_NUMBERS = {
@@ -786,12 +809,18 @@ def _detect_agent_intent(query: str) -> tuple[str, dict[str, Any]] | None:
     if not text:
         return None
     low = text.lower()
-    # Ticket status checks come first so "show my tickets" is never treated as a write.
-    if re.search(r"\btickets?\b", low) and re.search(
-        r"\b(my|show|list|view|check|status|pending|accepted|declined|what happened)\b", low
-    ) and not re.search(r"\b(raise|create|open|file|submit|make)\s+(?:a\s+|an\s+)?ticket\b", low):
+    # Ticket questions come first so "show my tickets" is never treated as a write.
+    raise_cmd = re.search(r"\b(raise|create|open|file|submit|make)\s+(?:a\s+|an\s+)?(?:approval\s+)?ticket\b", low)
+    starts_ticket_action = low.startswith("ticket ") and bool(
+        re.search(r"\b(post|put|patch|delete)\b", low) or "/" in low
+    )
+    if re.search(r"\btickets?\b", low) and not raise_cmd and not starts_ticket_action:
         status = next((s for s in ("pending", "accepted", "declined") if s in low), None)
-        return ("list_tickets", {"status": status} if status else {})
+        args: dict[str, Any] = {"status": status} if status else {}
+        id_match = re.search(r"\bticket\s*(?:id\s*|number\s*|no\.?\s*|#)?(\d+)\b", low)
+        if id_match:
+            args["ticket_id"] = int(id_match.group(1))
+        return ("list_tickets", args)
 
     # Do not hijack booking, guest or stay questions as room additions.
     booking_words = ("book", "booking", "guest", "stay", "check-in", "check out", "checkout", "reservation", "availability", "customer")
@@ -810,7 +839,7 @@ def _detect_agent_intent(query: str) -> tuple[str, dict[str, Any]] | None:
             args["timezone"] = timezone
         return ("create_branch", args)
 
-    if re.search(r"\b(raise|create|open|file|submit|make)\s+(?:a\s+|an\s+)?(?:approval\s+)?ticket\b", low) or low.startswith("ticket "):
+    if raise_cmd or starts_ticket_action or low.startswith("ticket "):
         return ("raise_ticket", _extract_ticket_args(text))
 
     return None
