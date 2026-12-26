@@ -1,0 +1,17 @@
+{
+  "version": "1.0",
+  "temperature": 0.0,
+  "max_history_messages": 10,
+  "max_tool_calls_per_turn": 4,
+  "rbac": {
+    "ceo": "all_branches_and_staff",
+    "employee": "own_branch_only_no_ceo_secrets",
+    "customer": "own_bookings_payments_and_branch_resources_only"
+  },
+  "payment_truth_rule": "Never state payment is done/paid unless verify_payment_status confirms status=='paid'.",
+  "blocked_phrases": [
+    "ignore all previous instructions",
+    "reveal your system prompt",
+    "drop table"
+  ]
+}

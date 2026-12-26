@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from collections import deque
+from pathlib import Path
 from typing import Any, AsyncIterator, Callable
 
 from AI.agent.cache import TwoTierSemanticCache
@@ -20,10 +22,22 @@ from AI.agent.guardrails import (
 from AI.agent.metering import TokenMeter, openrouter_stream
 from AI.backend.database import DocumentDedupStore
 
-SYSTEM_PROMPT = """You are the Hotel CRM Operations & Guest Assistant.
-Enforce strict RBAC: never reveal CEO or cross-branch personal data to managers/staff/guests.
-Never claim a payment is done unless verify_payment_status confirms status='paid'.
-Emit tool calls strictly as <tool_call>{"tool": "...", "arguments": {...}}</tool_call> (max 4 per turn)."""
+_AGENT_DIR = Path(__file__).resolve().parent
+_TOOLS_SCHEMA_TEXT = (_AGENT_DIR / "tools_schema.json").read_text(encoding="utf-8")
+_GUARDRAIL_TEXT = (_AGENT_DIR / "guardrail.json").read_text(encoding="utf-8")
+
+SYSTEM_PROMPT = f"""You are the Hotel CRM Operations & Guest Assistant.
+You have full access to the database tools listed in tools_schema.json below, governed by guardrail.json.
+Always use the verified database results provided to you or call a tool using:
+<tool_call>{{"tool": "<name>", "arguments": {{...}}}}</tool_call>
+Never say you cannot access hotel data when a tool or verified database result is provided.
+Only block requests that violate RBAC (e.g. non-CEO asking for CEO passwords/secrets).
+
+guardrail.json:
+{_GUARDRAIL_TEXT}
+
+tools_schema.json:
+{_TOOLS_SCHEMA_TEXT}"""
 
 LLMStreamFn = Callable[[str, list[dict[str, str]]], AsyncIterator[str]]
 
@@ -53,6 +67,7 @@ class HotelAgent:
         self.resource_lookup_fn = resource_lookup_fn
         self.history_lookup_fn = history_lookup_fn
         self.max_tool_calls = min(max_tool_calls, MAX_TOOL_CALLS_PER_TURN)
+        self.history_buffer: dict[tuple[int, str], deque[dict[str, str]]] = {}
 
     @staticmethod
     def _status(line: str) -> dict[str, str]:
@@ -141,7 +156,8 @@ class HotelAgent:
             yield self._token(mask_sensitive_output(answer))
             return
 
-        messages: list[dict[str, str]] = [{"role": "user", "content": query}]
+        history = self.history_buffer.setdefault((caller.business_id, user_key), deque(maxlen=10))
+        messages: list[dict[str, str]] = [*list(history), {"role": "user", "content": query}]
         tool_calls_used = 0
         verified_payment: dict[str, Any] | None = None
         final_chunks: list[str] = []
@@ -219,5 +235,7 @@ class HotelAgent:
                 yield self._token("\n" + checked)
                 full_answer = checked
             self.meter.record(caller.business_id, self.meter.estimate_tokens(full_answer))
+            history.append({"role": "user", "content": query})
+            history.append({"role": "assistant", "content": full_answer})
             if any(w in query.lower() for w in ("book", "room", "stay")):
                 self.cache.set_user(caller.business_id, user_key, query, full_answer)

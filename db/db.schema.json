@@ -1350,7 +1350,8 @@
       "POST /whatsapp/send",
       "POST /whatsapp/messages/{message_id}/verify",
       "POST /ai/documents",
-      "POST /ai/chat"
+      "POST /ai/chat",
+      "POST /ai/chat/stream"
     ],
     "ticket_expiry_hours": 24
   }

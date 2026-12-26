@@ -108,13 +108,67 @@ $("ai-chat-form").addEventListener("submit", async (e) => {
   if (!query) return;
   appendChatMessage("user", query);
   input.value = "";
+
+  const feed = $("ai-chat-feed");
+  const card = document.createElement("div");
+  card.className = "agent-msg assistant";
+  const who = document.createElement("div");
+  who.className = "agent-msg-role";
+  who.textContent = "CRM Agent";
+  const st = document.createElement("div");
+  st.className = "agent-msg-status";
+  st.textContent = "Agent is starting...";
+  const body = document.createElement("div");
+  body.className = "agent-msg-body";
+  card.append(who, st, body);
+  feed.append(card);
+  feed.scrollTop = feed.scrollHeight;
+
+  let fullText = "";
+  const statuses = [];
   try {
     clearMessage();
-    const { data } = await api("POST", "/ai/chat", { query });
-    appendChatMessage("assistant", data.answer || "No response.", data.statuses || []);
-    renderUsage(data.usage);
+    const res = await fetch("/ai/chat/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + getToken(),
+      },
+      body: JSON.stringify({ query }),
+    });
+    if (!res.ok || !res.body) {
+      throw new Error("Stream failed (" + res.status + ")");
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split("\n\n");
+      buf = parts.pop() || "";
+      for (const chunk of parts) {
+        const line = chunk.trim();
+        if (!line.startsWith("data:")) continue;
+        const ev = JSON.parse(line.slice(5).trim());
+        if (ev.type === "status") {
+          statuses.push(ev.text);
+          st.textContent = statuses.join(" → ");
+        } else if (ev.type === "token") {
+          fullText += ev.text;
+          body.innerHTML = formatAgentText(fullText);
+          feed.scrollTop = feed.scrollHeight;
+        } else if (ev.type === "done" && ev.usage) {
+          renderUsage(ev.usage);
+        } else if (ev.type === "error") {
+          throw new Error(ev.text);
+        }
+      }
+    }
   } catch (err) {
-    appendChatMessage("assistant", err.message, ["Guardrail / error"]);
+    st.textContent = "Guardrail / error";
+    body.innerHTML = formatAgentText(err.message);
     showMessage(err.message, "error");
   }
 });

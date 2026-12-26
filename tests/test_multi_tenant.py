@@ -612,6 +612,7 @@ TENANT_COVERED_ROUTES = {
     ("GET", "/ai/usage"),
     ("POST", "/ai/documents"),
     ("POST", "/ai/chat"),
+    ("POST", "/ai/chat/stream"),
 }
 
 

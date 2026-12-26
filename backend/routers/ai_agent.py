@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -14,7 +16,7 @@ from AI.rag import ParentChildChunker
 from AI.rag.ingest import ingest_document
 from backend.deps import require_permission
 from backend.helpers import _all, _one, _require_business_id
-from backend.tables import audit_log, bookings, invoices, payment_links, resources
+from backend.tables import audit_log, bookings, branches, invoices, payment_links, resources, rooms, stays
 from db.database import get_connection
 
 router = APIRouter()
@@ -26,29 +28,46 @@ _meter = TokenMeter()
 
 def _lookup_booking_db(caller: CallerContext, query: str) -> dict[str, Any]:
     with get_connection() as conn:
-        q = select(bookings).where(bookings.c.business_id == caller.business_id)
-        if caller.user_type != "ceo" and caller.branch_id is not None:
-            q = q.where(bookings.c.branch_id == caller.branch_id)
-        rows = _all(conn.execute(q.order_by(bookings.c.id.desc()).limit(25)))
-    q_low = query.lower()
-    matched = [
-        b for b in rows
-        if (b.get("code") and b["code"].lower() in q_low)
-        or (b.get("primary_guest_name") and b["primary_guest_name"].lower() in q_low)
-        or (b.get("primary_guest_phone") and b["primary_guest_phone"] in q_low)
-    ]
-    target = matched[0] if matched else (rows[0] if rows else None)
-    if not target:
-        return {"status": "none", "summary": "No matching bookings found."}
-    return {
-        "status": "found",
-        "code": target["code"],
-        "summary": (
-            f"Booking {target['code']} for {target.get('primary_guest_name') or 'Guest'}: "
-            f"check-in {target['check_in_date']}, check-out {target['check_out_date']}, "
-            f"status {target.get('status', 'booked')}."
-        ),
-    }
+        br_rows = _all(conn.execute(select(branches).where(branches.c.business_id == caller.business_id)))
+        br_map = {b["id"]: b["location"] for b in br_rows}
+
+        q_low = query.lower()
+        target_branch_id = caller.branch_id if caller.user_type != "ceo" else None
+        if target_branch_id is None:
+            for b in br_rows:
+                if b["location"].lower() in q_low:
+                    target_branch_id = b["id"]
+                    break
+
+        stay_q = select(stays).where(stays.c.business_id == caller.business_id)
+        if target_branch_id is not None:
+            stay_q = stay_q.where(stays.c.branch_id == target_branch_id)
+        stay_rows = _all(conn.execute(stay_q.order_by(stays.c.id.desc()).limit(30)))
+
+        room_rows = _all(conn.execute(select(rooms).where(rooms.c.business_id == caller.business_id)))
+        room_map = {r["id"]: r["room_number"] for r in room_rows}
+
+        bk_q = select(bookings).where(bookings.c.business_id == caller.business_id)
+        if target_branch_id is not None:
+            bk_q = bk_q.where(bookings.c.branch_id == target_branch_id)
+        bk_rows = _all(conn.execute(bk_q.order_by(bookings.c.id.desc()).limit(30)))
+        bk_map = {b["id"]: b for b in bk_rows}
+
+    if stay_rows:
+        active = [
+            f"{bk_map.get(s['booking_id'], {}).get('primary_guest_name') or 'Guest'} in Room {room_map.get(s['room_id'], s['room_id'])} ({br_map.get(s['branch_id'], 'Branch')}, {s['status']}, {s['check_in_date']} to {s['check_out_date']})"
+            for s in stay_rows[:10]
+        ]
+        return {"status": "found", "count": len(stay_rows), "summary": "Stays: " + "; ".join(active)}
+
+    if bk_rows:
+        items = [
+            f"{b['code']} ({b.get('primary_guest_name') or 'Guest'}, {br_map.get(b['branch_id'], 'Branch')}, {b['check_in_date']} to {b['check_out_date']})"
+            for b in bk_rows[:10]
+        ]
+        return {"status": "found", "count": len(bk_rows), "summary": "Bookings: " + "; ".join(items)}
+
+    return {"status": "none", "count": 0, "summary": "No stays or bookings found for that branch."}
 
 
 def _verify_payment_db(caller: CallerContext, booking_ref: str) -> dict[str, Any]:
@@ -174,3 +193,34 @@ async def ai_chat(
         "answer": "".join(tokens).strip(),
         "usage": _meter.summary(biz_id),
     }
+
+
+@router.post("/ai/chat/stream")
+async def ai_chat_stream(
+    payload: AiChatIn, user: dict[str, Any] = Depends(require_permission)
+) -> StreamingResponse:
+    biz_id = _require_business_id(user)
+    caller = CallerContext(
+        business_id=biz_id,
+        user_type=user.get("user_type") or "employee",
+        user_id=int(user["id"]),
+        role=str(user.get("role") or "staff"),
+        branch_id=user.get("branch_id"),
+        permissions=list(user.get("permissions") or []),
+    )
+
+    async def event_gen():
+        try:
+            async for ev in _agent.stream_run(caller=caller, query=payload.query):
+                yield f"data: {json.dumps(ev)}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'usage': _meter.summary(biz_id)})}\n\n"
+        except (PermissionError, ValueError) as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)})}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)})}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
