@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from collections import deque
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
@@ -20,6 +21,7 @@ from AI.agent.guardrails import (
     enforce_ticket_truth,
     mask_sensitive_output,
     parse_and_validate_tool_call,
+    tool_is_permitted,
 )
 from AI.agent.metering import TokenMeter, openrouter_stream
 from AI.backend.database import DocumentDedupStore
@@ -65,6 +67,12 @@ class HotelAgent:
         add_rooms_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         raise_ticket_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         list_tickets_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_branches_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_employees_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_customers_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_tasks_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_invoices_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        list_payment_links_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         last_result_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         intent_fn: Callable[[str], tuple[str, dict[str, Any]] | None] | None = None,
         max_tool_calls: int = MAX_TOOL_CALLS_PER_TURN,
@@ -82,6 +90,12 @@ class HotelAgent:
         self.add_rooms_fn = add_rooms_fn
         self.raise_ticket_fn = raise_ticket_fn
         self.list_tickets_fn = list_tickets_fn
+        self.list_branches_fn = list_branches_fn
+        self.list_employees_fn = list_employees_fn
+        self.list_customers_fn = list_customers_fn
+        self.list_tasks_fn = list_tasks_fn
+        self.list_invoices_fn = list_invoices_fn
+        self.list_payment_links_fn = list_payment_links_fn
         self.last_result_fn = last_result_fn
         self.intent_fn = intent_fn
         self.max_tool_calls = min(max_tool_calls, MAX_TOOL_CALLS_PER_TURN)
@@ -147,12 +161,49 @@ class HotelAgent:
             return self.list_tickets_fn(caller, args) if self.list_tickets_fn else {
                 "summary": "Ticket lookup is not connected.",
             }
+        if tool_name == "list_branches":
+            return self.list_branches_fn(caller, args) if self.list_branches_fn else {
+                "summary": "Branch lookup is not connected.",
+            }
+        if tool_name == "list_employees":
+            return self.list_employees_fn(caller, args) if self.list_employees_fn else {
+                "summary": "Employee lookup is not connected.",
+            }
+        if tool_name == "list_customers":
+            return self.list_customers_fn(caller, args) if self.list_customers_fn else {
+                "summary": "Customer lookup is not connected.",
+            }
+        if tool_name == "list_tasks":
+            return self.list_tasks_fn(caller, args) if self.list_tasks_fn else {
+                "summary": "Task lookup is not connected.",
+            }
+        if tool_name == "list_invoices":
+            return self.list_invoices_fn(caller, args) if self.list_invoices_fn else {
+                "summary": "Invoice lookup is not connected.",
+            }
+        if tool_name == "list_payment_links":
+            return self.list_payment_links_fn(caller, args) if self.list_payment_links_fn else {
+                "summary": "Payment link lookup is not connected.",
+            }
         if tool_name == "last_result":
             return self.last_result_fn(caller, args) if self.last_result_fn else {
                 "status": "none",
                 "summary": "I have no recent action to report.",
             }
         raise ValueError(f"Unsupported tool: {tool_name}")
+
+    @staticmethod
+    def _system_prompt_for(caller: CallerContext) -> str:
+        """Show the model only the tools that the caller's endpoint permissions allow."""
+        if caller.user_type == "ceo":
+            return SYSTEM_PROMPT
+        raw = json.loads(_TOOLS_SCHEMA_TEXT)
+        tools = raw.get("tools", [])
+        allowed = [t for t in tools if tool_is_permitted(caller, t["name"])]
+        if len(allowed) == len(tools):
+            return SYSTEM_PROMPT
+        head = SYSTEM_PROMPT.split("tools_schema.json:", 1)[0]
+        return head + "tools_schema.json:\n" + json.dumps({"tools": allowed}, indent=2)
 
     async def _default_planner_stream(
         self, caller: CallerContext, messages: list[dict[str, str]]
@@ -239,7 +290,17 @@ class HotelAgent:
         # Always ground live hotel queries with deterministic DB facts before LLM generation.
         q_low = query.lower()
         pre_tool: tuple[str, dict[str, Any]] | None = None
-        if any(w in q_low for w in ("pay", "paid", "payment", "razorpay", "invoice")):
+        # List requests for business records go to the model, which picks the
+        # matching read tool that the caller's endpoint permissions allow.
+        entity_list_q = (
+            bool(re.search(r"\b(list|show|view|see|display|all)\b", q_low))
+            and any(w in q_low for w in ("employee", "customer", "task", "invoice", "payment link", "branch"))
+            and "layout" not in q_low
+            and "ticket" not in q_low
+        )
+        if entity_list_q:
+            pre_tool = None
+        elif any(w in q_low for w in ("pay", "paid", "payment", "razorpay", "invoice")):
             pre_tool = ("verify_payment_status", {"booking_ref": query[:80]})
         elif any(w in q_low for w in ("resource", "soap", "towel", "coffee", "stock")):
             pre_tool = ("check_branch_resources", {"query": query[:100]})
@@ -284,10 +345,11 @@ class HotelAgent:
         while True:
             buffer = ""
             streaming_to_user = True
+            prompt = self._system_prompt_for(caller)
             if self.llm_stream is not None:
-                stream = self.llm_stream(SYSTEM_PROMPT, messages)
+                stream = self.llm_stream(prompt, messages)
             elif os.getenv("OPENROUTER_API_KEY", "").strip():
-                stream = openrouter_stream(SYSTEM_PROMPT, messages)
+                stream = openrouter_stream(prompt, messages)
             else:
                 stream = self._default_planner_stream(caller, messages)
 

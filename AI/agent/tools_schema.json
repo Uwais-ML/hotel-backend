@@ -160,6 +160,71 @@
       }
     },
     {
+      "name": "list_branches",
+      "description": "List the hotel branches. A CEO sees all branches. An employee sees only their own branch.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_employees",
+      "description": "List employees of the business. A CEO sees all employees. An employee sees only their own branch.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "list_customers",
+      "description": "List customers of the business with booking and review status. Never show Aadhaar numbers.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "list_tasks",
+      "description": "List staff tasks with their status (assigned, in_progress, submitted, approved or rejected).",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": { "type": "string", "maxLength": 20 },
+          "query": { "type": "string", "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "list_invoices",
+      "description": "List billing invoices with payment status and amount.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "list_payment_links",
+      "description": "List payment links with amount and payment status.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "maxLength": 100 }
+        }
+      }
+    },
+    {
       "name": "last_result",
       "description": "Report the result of the last write action the agent ran for this user (for example 'did you do it?').",
       "parameters": {

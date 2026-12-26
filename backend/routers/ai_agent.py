@@ -1074,6 +1074,137 @@ def _detect_agent_intent(query: str) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
+def _list_branches_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    from backend.routers import branches as branches_router
+
+    try:
+        rows = branches_router.list_branches(user=_user_from_caller(caller))
+    except Exception as exc:
+        return _error_summary("Could not list branches", exc)
+    if not rows:
+        return {"status": "none", "count": 0, "summary": "No branches found."}
+    items = "; ".join(f"#{b['id']} {b['location']}" for b in rows[:20])
+    return {"status": "ok", "count": len(rows), "summary": f"Branches ({len(rows)}): {items}."}
+
+
+def _list_employees_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    from backend.routers import employees as employees_router
+
+    try:
+        rows = employees_router.list_employees(user=_user_from_caller(caller))
+    except Exception as exc:
+        return _error_summary("Could not list employees", exc)
+    q = str(args.get("query") or "").strip().lower()
+    if q:
+        rows = [
+            r
+            for r in rows
+            if q in str(r.get("name") or "").lower() or q in str(r.get("role") or "").lower()
+        ]
+    if not rows:
+        return {"status": "none", "count": 0, "summary": "No employees found."}
+    items = "; ".join(
+        f"#{r['id']} {r.get('name') or 'Employee'} ({r.get('role') or 'staff'}, branch {r.get('branch_id')})"
+        for r in rows[:20]
+    )
+    return {"status": "ok", "count": len(rows), "summary": f"Employees ({len(rows)}): {items}."}
+
+
+def _list_customers_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    from backend.routers import customers as customers_router
+
+    try:
+        rows = customers_router.list_customers(branch_id=None, review=None, user=_user_from_caller(caller))
+    except Exception as exc:
+        return _error_summary("Could not list customers", exc)
+    q = str(args.get("query") or "").strip().lower()
+    if q:
+        rows = [
+            r
+            for r in rows
+            if q in str(r.get("name") or "").lower() or q in str(r.get("booking_id") or "").lower()
+        ]
+    if not rows:
+        return {"status": "none", "count": 0, "summary": "No customers found."}
+    items = "; ".join(
+        f"{r.get('name') or 'Guest'} (booking {r.get('booking_id') or '-'}, branch {r.get('branch_id')}, review {r.get('review') or 'none'})"
+        for r in rows[:15]
+    )
+    return {"status": "ok", "count": len(rows), "summary": f"Customers ({len(rows)}): {items}."}
+
+
+def _list_tasks_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    from backend.routers import tasks as tasks_router
+
+    status = str(args.get("status") or "").strip().lower() or None
+    try:
+        rows = tasks_router.list_tasks(status=status, branch_id=None, user=_user_from_caller(caller))
+    except Exception as exc:
+        return _error_summary("Could not list tasks", exc)
+    q = str(args.get("query") or "").strip().lower()
+    if q:
+        rows = [
+            r
+            for r in rows
+            if q in str(r.get("title") or "").lower()
+            or q in str(r.get("description") or "").lower()
+        ]
+    if not rows:
+        return {"status": "none", "count": 0, "summary": "No tasks found."}
+    items = "; ".join(
+        f"#{r.get('id')} {r.get('title')} ({r.get('status')})" for r in rows[:15]
+    )
+    return {"status": "ok", "count": len(rows), "summary": f"Tasks ({len(rows)}): {items}."}
+
+
+def _list_invoices_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    from backend.routers import billing as billing_router
+
+    try:
+        rows = billing_router.list_invoices(user=_user_from_caller(caller))
+    except Exception as exc:
+        return _error_summary("Could not list invoices", exc)
+    q = str(args.get("query") or "").strip().lower()
+    if q:
+        rows = [
+            r
+            for r in rows
+            if q in str(r.get("invoice_number") or "").lower()
+            or q in str(r.get("customer_name") or "").lower()
+        ]
+    if not rows:
+        return {"status": "none", "count": 0, "summary": "No invoices found."}
+    items = "; ".join(
+        f"{r.get('invoice_number')} ({r.get('customer_name') or 'Guest'}, {r.get('total_amount')}, {r.get('payment_status')})"
+        for r in rows[:15]
+    )
+    return {"status": "ok", "count": len(rows), "summary": f"Invoices ({len(rows)}): {items}."}
+
+
+def _list_payment_links_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    from backend.routers import billing as billing_router
+
+    try:
+        rows = billing_router.list_payment_links(user=_user_from_caller(caller))
+    except Exception as exc:
+        return _error_summary("Could not list payment links", exc)
+    q = str(args.get("query") or "").strip().lower()
+    if q:
+        rows = [
+            r
+            for r in rows
+            if q in str(r.get("customer_name") or "").lower()
+            or q in str(r.get("customer_phone") or "").lower()
+        ]
+    if not rows:
+        return {"status": "none", "count": 0, "summary": "No payment links found."}
+    items = "; ".join(
+        f"{r.get('customer_name') or 'Guest'} ({r.get('amount')}, {r.get('status')})"
+        for r in rows[:15]
+    )
+    return {"status": "ok", "count": len(rows), "summary": f"Payment links ({len(rows)}): {items}."}
+
+
 _agent = HotelAgent(
     store=_rag_store,
     meter=_meter,
@@ -1086,6 +1217,12 @@ _agent = HotelAgent(
     add_rooms_fn=_add_rooms_db,
     raise_ticket_fn=_raise_ticket_ai,
     list_tickets_fn=_list_tickets_db,
+    list_branches_fn=_list_branches_db,
+    list_employees_fn=_list_employees_db,
+    list_customers_fn=_list_customers_db,
+    list_tasks_fn=_list_tasks_db,
+    list_invoices_fn=_list_invoices_db,
+    list_payment_links_fn=_list_payment_links_db,
     last_result_fn=_last_result_db,
     intent_fn=_detect_agent_intent,
 )

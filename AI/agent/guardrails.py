@@ -69,6 +69,13 @@ def check_input_guardrails(text: str, caller: CallerContext | None = None) -> No
 
 
 TOOL_REQUIRED_ENDPOINTS: dict[str, tuple[str, ...]] = {
+    "list_branches": ("GET /branches",),
+    "list_employees": ("GET /employees",),
+    "list_customers": ("GET /customers",),
+    "list_tasks": ("GET /tasks",),
+    "list_invoices": ("GET /billing/invoices",),
+    "list_payment_links": ("GET /payment-links",),
+    "list_tickets": ("GET /tickets",),
     "lookup_booking_status": ("GET /stays", "GET /bookings"),
     "verify_payment_status": ("GET /payment-links", "GET /billing/invoices"),
     "check_branch_resources": ("GET /resources",),
@@ -90,20 +97,40 @@ TOOL_REQUIRED_ENDPOINTS: dict[str, tuple[str, ...]] = {
 }
 
 
+_CUSTOMER_TOOLS = (
+    "lookup_booking_status",
+    "verify_payment_status",
+    "check_branch_resources",
+    "search_documents",
+    "get_parent_context",
+)
+
+
+def tool_is_permitted(caller: CallerContext, tool_name: str) -> bool:
+    """True only when the caller's endpoint permissions allow this tool."""
+    if caller.user_type == "ceo":
+        return True
+    if caller.user_type == "customer":
+        return tool_name in _CUSTOMER_TOOLS
+    required = TOOL_REQUIRED_ENDPOINTS.get(tool_name)
+    if required and "*" not in caller.permissions:
+        return any(endpoint_matches(caller.permissions, *ep.split(" ", 1)) for ep in required)
+    return True
+
+
 def check_tool_rbac(caller: CallerContext, tool_name: str) -> None:
     if caller.user_type == "ceo":
         return
     if caller.user_type == "customer":
-        if tool_name not in ("lookup_booking_status", "verify_payment_status", "check_branch_resources", "search_documents", "get_parent_context"):
+        if tool_name not in _CUSTOMER_TOOLS:
             raise PermissionError(f"RBAC blocked tool '{tool_name}' for customer.")
         return
     # Employee / Manager / Watchman: verify live DB endpoint permissions before tool execution.
-    required = TOOL_REQUIRED_ENDPOINTS.get(tool_name)
-    if required and "*" not in caller.permissions:
-        if not any(endpoint_matches(caller.permissions, *ep.split(" ", 1)) for ep in required):
-            raise PermissionError(
-                f"RBAC blocked: your role ({caller.role}) lacks endpoint access ({' or '.join(required)})."
-            )
+    if not tool_is_permitted(caller, tool_name):
+        required = TOOL_REQUIRED_ENDPOINTS.get(tool_name, ())
+        raise PermissionError(
+            f"RBAC blocked: your role ({caller.role}) lacks endpoint access ({' or '.join(required)})."
+        )
 
 
 def claims_ticket_action(text: str) -> bool:
