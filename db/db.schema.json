@@ -1302,6 +1302,14 @@
         "verification_status": { "type": "varchar(24)", "nullable": false, "default": "none" },
         "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
       }
+    },
+    "ai_usage": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "unique": true, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "tokens_used": { "type": "integer", "nullable": false, "default": 0 },
+        "updated_at": { "type": "timestamp", "nullable": false, "default": "now" }
+      }
     }
   },
   "permissions": {

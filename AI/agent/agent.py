@@ -27,11 +27,10 @@ _TOOLS_SCHEMA_TEXT = (_AGENT_DIR / "tools_schema.json").read_text(encoding="utf-
 _GUARDRAIL_TEXT = (_AGENT_DIR / "guardrail.json").read_text(encoding="utf-8")
 
 SYSTEM_PROMPT = f"""You are the Hotel CRM Operations & Guest Assistant.
-You have full access to the database tools listed in tools_schema.json below, governed by guardrail.json.
-Always use the verified database results provided to you or call a tool using:
-<tool_call>{{"tool": "<name>", "arguments": {{...}}}}</tool_call>
-Never say you cannot access hotel data when a tool or verified database result is provided.
-Only block requests that violate RBAC (e.g. non-CEO asking for CEO passwords/secrets).
+The caller has ALREADY passed authentication and RBAC checks.
+When a verified database result is provided, you MUST answer the user's question directly and concisely using those facts.
+Never refuse with "I cannot share that information" when verified database results are provided.
+You may also call tools using: <tool_call>{{"tool": "<name>", "arguments": {{...}}}}</tool_call>
 
 guardrail.json:
 {_GUARDRAIL_TEXT}
@@ -183,7 +182,7 @@ class HotelAgent:
                 verified_payment = db_res
             messages.append({
                 "role": "system",
-                "content": f"Verified database result from {t_name}: {json.dumps(db_res)}. Answer strictly using these facts; never invent guest names or room numbers.",
+                "content": f"Verified database result from {t_name}: {json.dumps(db_res)}. The caller is authorized. Answer directly using these exact facts.",
             })
 
         while True:

@@ -45,13 +45,62 @@ class TokenMeter:
     def estimate_tokens(text: str) -> int:
         return max(1, (len(text or "") + 3) // 4)
 
+    def _load_db(self, business_id: int) -> int | None:
+        try:
+            from sqlalchemy import select
+            from backend.tables import ai_usage
+            from db.database import get_connection
+
+            with get_connection() as conn:
+                row = conn.execute(
+                    select(ai_usage.c.tokens_used).where(ai_usage.c.business_id == business_id)
+                ).mappings().first()
+                return int(row["tokens_used"]) if row else 0
+        except Exception:
+            return None
+
+    def _save_db(self, business_id: int, tokens_used: int) -> None:
+        try:
+            from sqlalchemy import insert, select, update
+            from backend.helpers import _utcnow
+            from backend.tables import ai_usage
+            from db.database import get_connection
+
+            with get_connection() as conn:
+                row = conn.execute(
+                    select(ai_usage.c.id).where(ai_usage.c.business_id == business_id)
+                ).first()
+                if row:
+                    conn.execute(
+                        update(ai_usage)
+                        .where(ai_usage.c.business_id == business_id)
+                        .values(tokens_used=tokens_used, updated_at=_utcnow())
+                    )
+                else:
+                    conn.execute(
+                        insert(ai_usage).values(
+                            business_id=business_id,
+                            tokens_used=tokens_used,
+                            updated_at=_utcnow(),
+                        )
+                    )
+        except Exception:
+            pass
+
     def record(self, business_id: int, tokens: int) -> BusinessUsage:
+        db_val = self._load_db(business_id)
         rec = self.usage_by_business.setdefault(business_id, BusinessUsage(business_id=business_id))
+        if db_val is not None:
+            rec.tokens_used = max(rec.tokens_used, db_val)
         rec.tokens_used += max(0, int(tokens))
+        self._save_db(business_id, rec.tokens_used)
         return rec
 
     def summary(self, business_id: int) -> dict[str, Any]:
+        db_val = self._load_db(business_id)
         rec = self.usage_by_business.setdefault(business_id, BusinessUsage(business_id=business_id))
+        if db_val is not None:
+            rec.tokens_used = max(rec.tokens_used, db_val)
         return {
             "business_id": business_id,
             "base_plan_inr": BASE_PLAN_PRICE_INR,
