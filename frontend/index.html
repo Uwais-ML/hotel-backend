@@ -11,6 +11,146 @@
 </head>
 <body>
   <div id="message" class="hidden" role="status" aria-live="polite"></div>
+
+  <section id="welcome-view" class="welcome-screen hidden" aria-label="About Hotel CRM">
+    <header class="welcome-nav">
+      <div class="welcome-brand">
+        <span class="brand-mark sm" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="26" height="26" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 4l5 5v20l-5 5V4zm28 0v30l-5-5V9l5-5zM7 18.8l11-7.2 11 7.2v4.6L18 16.2 7 23.4v-4.6z"/>
+          </svg>
+        </span>
+        <span class="brand-wordmark">Hotel CRM</span>
+      </div>
+      <div class="welcome-nav-actions">
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle theme"></button>
+        <button type="button" class="ghost" data-welcome-action="login">Sign in</button>
+        <button type="button" class="primary" data-welcome-action="register">Register business</button>
+      </div>
+    </header>
+
+    <div class="welcome-hero">
+      <div class="welcome-hero-copy">
+        <span class="welcome-eyebrow">Built for independent hotels &amp; multi-branch teams</span>
+        <h1>Run every front desk, floor, and approval from one calm workspace.</h1>
+        <p class="welcome-lead">
+          Replace scattered spreadsheets and WhatsApp follow-ups with a live room key rack,
+          browser-side Aadhaar ID scanning, feature-level staff access, and instant manager approvals.
+        </p>
+        <div class="welcome-cta-row">
+          <button type="button" class="btn-lg primary" data-welcome-action="register">Register your business</button>
+          <button type="button" class="btn-lg ghost" data-welcome-action="login">Sign in to existing hotel</button>
+        </div>
+        <div class="welcome-metrics">
+          <div class="welcome-metric"><strong>Multi-branch</strong><span>Isolated per business</span></div>
+          <div class="welcome-metric"><strong>On-device OCR</strong><span>Private ID scanning</span></div>
+          <div class="welcome-metric"><strong>202 Approvals</strong><span>Tracked staff changes</span></div>
+        </div>
+      </div>
+
+      <div class="welcome-hero-visual" aria-hidden="true">
+        <div class="demo-desk-card">
+          <div class="demo-desk-head">
+            <span class="demo-dot green"></span>
+            <span class="demo-title">Floor 1 &middot; Live Key Rack</span>
+            <span class="demo-pill">Synced</span>
+          </div>
+          <div class="demo-rack">
+            <div class="demo-tile avail"><span>101</span><small>Open</small></div>
+            <div class="demo-tile occ pulse-tile"><span>102</span><small>Checked in</small></div>
+            <div class="demo-tile avail"><span>103</span><small>Open</small></div>
+            <div class="demo-tile lock"><span>104</span><small>VIP Lock</small></div>
+            <div class="demo-tile occ"><span>105</span><small>Checked in</small></div>
+            <div class="demo-tile avail"><span>106</span><small>Open</small></div>
+          </div>
+          <div class="demo-feed">
+            <div class="demo-feed-row float-1">
+              <span class="demo-badge ok">OCR</span>
+              <span>Aadhaar verified locally &middot; &bull;&bull;&bull;&bull; 4821</span>
+            </div>
+            <div class="demo-feed-row float-2">
+              <span class="demo-badge warn">Task</span>
+              <span>Housekeeping timer 15m &middot; Approved</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="welcome-section">
+      <div class="welcome-section-head">
+        <h2>Everything your hotel needs, without the clutter</h2>
+        <p class="hint">Designed for CEOs, branch managers, front desk, and housekeeping on desktop or phone.</p>
+      </div>
+      <div class="welcome-grid">
+        <article class="welcome-card reveal">
+          <div class="welcome-card-num">01</div>
+          <h3>Visual Floor &amp; Room Board</h3>
+          <p>See every floor like a real hotel key rack. Spot open rooms, active stays, and CEO-locked rooms at a glance.</p>
+        </article>
+        <article class="welcome-card reveal">
+          <div class="welcome-card-num">02</div>
+          <h3>Bookings &amp; Stays Stepper</h3>
+          <p>Search availability across dates, assign multiple rooms, check guests in or out, and track stays effortlessly.</p>
+        </article>
+        <article class="welcome-card reveal">
+          <div class="welcome-card-num">03</div>
+          <h3>Private On-Device Aadhaar OCR</h3>
+          <p>Scan guest Aadhaar cards directly in the browser on your machine. Only the masked last 4 digits are displayed.</p>
+        </article>
+        <article class="welcome-card reveal">
+          <div class="welcome-card-num">04</div>
+          <h3>Plain-Language Staff Access</h3>
+          <p>Pick presets like Front Desk or Housekeeping, or toggle individual features—no technical jargon required.</p>
+        </article>
+        <article class="welcome-card reveal">
+          <div class="welcome-card-num">05</div>
+          <h3>Tickets &amp; Task Approvals</h3>
+          <p>Staff requests raise approval tickets with reasons. Assign timed tasks, review work, and approve in one click.</p>
+        </article>
+        <article class="welcome-card reveal">
+          <div class="welcome-card-num">06</div>
+          <h3>Multi-Tenant Data Isolation</h3>
+          <p>Each registered hotel business operates in its own strictly isolated workspace with branch-level scoping.</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="welcome-section welcome-steps-wrap">
+      <div class="welcome-section-head">
+        <h2>Up and running in three steps</h2>
+      </div>
+      <div class="welcome-steps">
+        <div class="welcome-step reveal">
+          <span class="step-tag">Step 1</span>
+          <h3>Register your business</h3>
+          <p>Create your CEO account and isolated hotel workspace in seconds.</p>
+        </div>
+        <div class="welcome-step reveal">
+          <span class="step-tag">Step 2</span>
+          <h3>Set up branches &amp; rooms</h3>
+          <p>Add your first branch, room categories, floors, and bulk room numbers.</p>
+        </div>
+        <div class="welcome-step reveal">
+          <span class="step-tag">Step 3</span>
+          <h3>Invite your team</h3>
+          <p>Give managers and staff only the features they need and start checking guests in.</p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="welcome-bottom-cta reveal">
+      <div>
+        <h2>Ready to open your front desk?</h2>
+        <p class="hint">Register a new hotel business or sign in with your existing account.</p>
+      </div>
+      <div class="welcome-cta-row">
+        <button type="button" class="btn-lg primary" data-welcome-action="register">Get started free</button>
+        <button type="button" class="btn-lg ghost" data-welcome-action="login">Sign in</button>
+      </div>
+    </footer>
+  </section>
+
   <section id="login-view" class="login-screen">
     <div class="login-photo-pane" aria-hidden="true">
       <img
@@ -57,6 +197,7 @@
 
         <div class="login-footer-action">
           <button type="button" id="toggle-register-btn" class="btn-text-link">Register your business</button>
+          <button type="button" id="show-welcome-btn" class="btn-text-link">About Hotel CRM</button>
         </div>
 
         <form id="ceo-register-form" class="login-form register-form hidden">

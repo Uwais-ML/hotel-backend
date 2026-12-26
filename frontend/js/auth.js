@@ -19,11 +19,47 @@ export function logout() {
   renderAuth();
 }
 
+const WELCOME_SEEN_KEY = "hotel_seen_welcome";
+
+function observeWelcomeReveals() {
+  const nodes = document.querySelectorAll("#welcome-view .reveal");
+  if (!nodes.length) return;
+  if (!("IntersectionObserver" in window)) {
+    nodes.forEach((n) => n.classList.add("is-visible"));
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          io.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold: 0.12 }
+  );
+  nodes.forEach((n) => io.observe(n));
+}
+
+function showWelcome(open) {
+  const welcome = $("welcome-view");
+  const login = $("login-view");
+  if (!welcome) return;
+  welcome.classList.toggle("hidden", !open);
+  login.classList.toggle("hidden", open);
+  if (open) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    observeWelcomeReveals();
+  }
+}
+
 export function renderAuth() {
   const loggedIn = Boolean(store.user && getToken());
-  $("login-view").classList.toggle("hidden", loggedIn);
   $("app-shell").classList.toggle("hidden", !loggedIn);
   if (loggedIn) {
+    if ($("welcome-view")) $("welcome-view").classList.add("hidden");
+    $("login-view").classList.add("hidden");
     const user = store.user;
     $("who").textContent = user.name + " · " + user.role;
     const bizEl = $("header-business-name");
@@ -35,6 +71,8 @@ export function renderAuth() {
     refreshApp();
   } else {
     document.querySelectorAll(".page").forEach((page) => page.classList.add("hidden"));
+    const firstVisit = !localStorage.getItem(WELCOME_SEEN_KEY);
+    showWelcome(firstVisit);
   }
 }
 
@@ -78,6 +116,19 @@ function setRegisterMode(open) {
 
 $("toggle-register-btn").addEventListener("click", () => setRegisterMode(true));
 $("cancel-register-btn").addEventListener("click", () => setRegisterMode(false));
+
+const showWelcomeBtn = $("show-welcome-btn");
+if (showWelcomeBtn) {
+  showWelcomeBtn.addEventListener("click", () => showWelcome(true));
+}
+
+document.querySelectorAll("[data-welcome-action]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    localStorage.setItem(WELCOME_SEEN_KEY, "1");
+    showWelcome(false);
+    setRegisterMode(btn.dataset.welcomeAction === "register");
+  });
+});
 
 async function doLogin(path, payload) {
   try {
