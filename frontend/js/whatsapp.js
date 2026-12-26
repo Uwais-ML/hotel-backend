@@ -10,6 +10,24 @@ const VERIFICATION_LABELS = {
 };
 
 let metaConfig = {};
+let embeddedSession = { waba_id: null, phone_number_id: null };
+
+if (typeof window !== "undefined") {
+  window.addEventListener("message", (event) => {
+    if (!event.origin || !event.origin.endsWith("facebook.com")) return;
+    try {
+      const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      if (payload && payload.type === "WA_EMBEDDED_SIGNUP" && payload.event === "FINISH" && payload.data) {
+        embeddedSession = {
+          waba_id: payload.data.waba_id || null,
+          phone_number_id: payload.data.phone_number_id || null,
+        };
+      }
+    } catch {
+      // Ignore non-JSON postMessage events from other scripts.
+    }
+  });
+}
 
 function loadMetaSdk(appId) {
   return new Promise((resolve) => {
@@ -182,7 +200,11 @@ $("wa-embedded-signup-btn").addEventListener("click", async () => {
         async (response) => {
           if (response.authResponse && response.authResponse.code) {
             try {
-              await api("POST", "/whatsapp/embedded-signup", { code: response.authResponse.code });
+              await api("POST", "/whatsapp/embedded-signup", {
+                code: response.authResponse.code,
+                waba_id: embeddedSession.waba_id,
+                phone_number_id: embeddedSession.phone_number_id,
+              });
               showMessage("Meta WhatsApp Business connected.", "ok");
               await loadWhatsApp();
             } catch (err) {

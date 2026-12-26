@@ -203,6 +203,31 @@ def whatsapp_embedded_signup(
 
     waba_id = (payload.waba_id or "").strip() or f"waba_{biz_id}"
     phone_number_id = (payload.phone_number_id or "").strip() or f"phone_{biz_id}"
+    display_phone = (payload.display_phone or "").strip() or None
+
+    if access_token and not access_token.startswith("meta-connected-"):
+        if not waba_id.startswith("waba_"):
+            try:
+                httpx.post(
+                    f"https://graph.facebook.com/v21.0/{waba_id}/subscribed_apps",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    timeout=6.0,
+                )
+            except Exception:
+                pass
+        if not phone_number_id.startswith("phone_") and not display_phone:
+            try:
+                p_resp = httpx.get(
+                    f"https://graph.facebook.com/v21.0/{phone_number_id}",
+                    params={"fields": "display_phone_number"},
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    timeout=6.0,
+                )
+                if p_resp.is_success:
+                    display_phone = p_resp.json().get("display_phone_number") or display_phone
+            except Exception:
+                pass
+
     if not access_token:
         access_token = f"meta-connected-{secrets.token_hex(8)}"
     verify_token = f"hotel_wa_{biz_id}_{secrets.token_hex(6)}"
@@ -222,7 +247,7 @@ def whatsapp_embedded_signup(
                     .values(
                         waba_id=waba_id,
                         phone_number_id=phone_number_id,
-                        display_phone=(payload.display_phone or "").strip() or existing["display_phone"],
+                        display_phone=display_phone or existing["display_phone"],
                         access_token=access_token,
                         status="connected",
                         connected_at=now,
@@ -238,7 +263,7 @@ def whatsapp_embedded_signup(
                         business_id=biz_id,
                         waba_id=waba_id,
                         phone_number_id=phone_number_id,
-                        display_phone=(payload.display_phone or "").strip() or None,
+                        display_phone=display_phone,
                         access_token=access_token,
                         verify_token=verify_token,
                         status="connected",
