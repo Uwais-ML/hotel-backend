@@ -99,7 +99,6 @@ const BOTTOM_NAV_ORDER = [
   { page: "customers", label: "Guests", iconName: "users" },
   { page: "billing", label: "Billing", iconName: "ticket" },
   { page: "whatsapp", label: "WhatsApp", iconName: "bell" },
-  { page: "ai", label: "AI", iconName: "dashboard" },
   { page: "employees", label: "Team", iconName: "badge" },
 ];
 
