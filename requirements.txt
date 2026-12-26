@@ -3,8 +3,10 @@ uvicorn[standard]
 python-jose[cryptography]
 bcrypt
 psycopg2-binary
+psycopg[binary]
 sqlalchemy
 pydantic-settings
 python-dotenv
 python-multipart
 email-validator
+httpx
