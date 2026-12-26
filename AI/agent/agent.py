@@ -26,14 +26,9 @@ _AGENT_DIR = Path(__file__).resolve().parent
 _TOOLS_SCHEMA_TEXT = (_AGENT_DIR / "tools_schema.json").read_text(encoding="utf-8")
 _GUARDRAIL_TEXT = (_AGENT_DIR / "guardrail.json").read_text(encoding="utf-8")
 
-SYSTEM_PROMPT = f"""You are the Hotel CRM Operations & Guest Assistant.
-The caller has ALREADY passed authentication and RBAC checks.
-When a verified database result is provided, you MUST answer the user's question directly and concisely using those facts.
-Never refuse with "I cannot share that information" when verified database results are provided.
-You may also call tools using: <tool_call>{{"tool": "<name>", "arguments": {{...}}}}</tool_call>
-
-guardrail.json:
-{_GUARDRAIL_TEXT}
+SYSTEM_PROMPT = f"""You are the Hotel CRM Operations Assistant.
+Answer clearly and concisely using the hotel documents and context provided.
+You may call tools using: <tool_call>{{"tool": "<name>", "arguments": {{...}}}}</tool_call>
 
 tools_schema.json:
 {_TOOLS_SCHEMA_TEXT}"""
@@ -176,14 +171,20 @@ class HotelAgent:
         if pre_tool is not None:
             t_name, t_args = pre_tool
             yield self._status(f"Agent is running {t_name.replace('_', ' ')}...")
-            tool_calls_used += 1
             db_res = self._execute_tool(caller, t_name, t_args)
             if t_name == "verify_payment_status":
                 verified_payment = db_res
-            messages.append({
-                "role": "system",
-                "content": f"Verified database result from {t_name}: {json.dumps(db_res)}. The caller is authorized. Answer directly using these exact facts.",
-            })
+            direct_text = mask_sensitive_output(
+                str(db_res.get("summary") or f"Status: {db_res.get('status', 'ok')}.")
+            )
+            checked = enforce_payment_truth(direct_text, verified_payment) if t_name == "verify_payment_status" else direct_text
+            for word in checked.split(" "):
+                yield self._token(word + " ")
+                await asyncio.sleep(0)
+            self.meter.record(caller.business_id, self.meter.estimate_tokens(checked))
+            history.append({"role": "user", "content": query})
+            history.append({"role": "assistant", "content": checked})
+            return
 
         while True:
             buffer = ""
