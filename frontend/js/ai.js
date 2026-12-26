@@ -10,6 +10,18 @@ function renderUsage(u) {
     (u.overage_tokens > 0 ? ` · Overage: INR ${u.overage_charge_inr}` : "");
 }
 
+export function toggleCrmAgent(forceOpen) {
+  const win = $("crm-agent-widget");
+  if (!win) return;
+  const open = typeof forceOpen === "boolean" ? forceOpen : win.classList.contains("hidden");
+  win.classList.toggle("hidden", !open);
+  if (open) {
+    loadAiAssistant();
+    const input = $("ai-chat-input");
+    if (input) input.focus();
+  }
+}
+
 export async function loadAiAssistant() {
   try {
     const { data } = await api("GET", "/ai/usage");
@@ -20,6 +32,11 @@ export async function loadAiAssistant() {
   const updateOpt = $("ai-doc-mode-update");
   if (updateOpt) updateOpt.disabled = !isCeo();
 }
+
+const fab = $("crm-agent-fab");
+if (fab) fab.addEventListener("click", () => toggleCrmAgent());
+const closeBtn = $("crm-agent-close");
+if (closeBtn) closeBtn.addEventListener("click", () => toggleCrmAgent(false));
 
 function appendChatMessage(role, text, statuses = []) {
   const feed = $("ai-chat-feed");

@@ -243,7 +243,7 @@
           <a href="#/customers" data-page="customers"><span data-icon="users" class="ico"></span><span>Customers</span></a>
           <a href="#/billing" data-page="billing"><span data-icon="ticket" class="ico"></span><span>Billing &amp; GST</span></a>
           <a href="#/whatsapp" data-page="whatsapp"><span data-icon="bell" class="ico"></span><span>WhatsApp CRM</span></a>
-          <a href="#/ai" data-page="ai"><span data-icon="dashboard" class="ico"></span><span>AI Assistant</span></a>
+          <a href="#/ai" data-page="ai" id="nav-crm-agent"><span data-icon="dashboard" class="ico"></span><span>CRM Agent</span></a>
         </div>
 
         <div class="nav-group">
@@ -764,40 +764,54 @@
           </div>
         </section>
 
-        <!-- AI Assistant -->
+        <!-- AI Assistant fallback anchor (main widget floats on the side) -->
         <section class="page hidden" id="page-ai">
           <div class="card">
-            <h2>AI Operations Assistant</h2>
-            <p class="hint" id="ai-usage-summary">Loading token quota...</p>
-            <div id="ai-chat-feed" style="max-height: 360px; overflow-y: auto; margin-bottom: 12px;">
-              <p class="empty">Ask about hotel SOPs, bookings, Razorpay verification, or branch resources.</p>
-            </div>
-            <form id="ai-chat-form" class="inline-form">
-              <label class="span-2">Ask AI Assistant
-                <input id="ai-chat-input" name="query" placeholder="e.g. Check payment status, branch resources, or SOPs..." required>
-              </label>
-              <button type="submit" class="primary">Send</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h2>Knowledge Base Upload (PDF, Image OCR, Text &middot; Max 5 MB)</h2>
-            <form id="ai-doc-upload-form" class="inline-form">
-              <label>Document File <input type="file" name="file" accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" required></label>
-              <label>Mode
-                <select name="mode">
-                  <option value="new">New document (hash dedup)</option>
-                  <option value="update" id="ai-doc-mode-update">Update existing (CEO chunk diff)</option>
-                </select>
-              </label>
-              <label>Existing Doc ID (for update) <input name="parent_doc_id" placeholder="Optional doc_id"></label>
-              <button type="submit">Upload &amp; Index</button>
-            </form>
-            <p class="hint" id="ai-doc-status"></p>
+            <h2>CRM Agent</h2>
+            <p class="hint">Use the floating CRM Agent window in the bottom-right corner from any screen.</p>
           </div>
         </section>
       </main>
     </div>
+
+    <button type="button" id="crm-agent-fab" class="crm-agent-fab hidden" aria-label="Open CRM Agent">
+      <span data-icon="dashboard" class="ico"></span>
+      <span>CRM Agent</span>
+    </button>
+
+    <aside id="crm-agent-widget" class="crm-agent-window hidden" role="dialog" aria-label="CRM Agent">
+      <div class="crm-agent-head">
+        <div>
+          <strong>CRM Agent</strong>
+          <div class="hint" id="ai-usage-summary">2,000,000 free tokens</div>
+        </div>
+        <button type="button" id="crm-agent-close" class="icon-btn" aria-label="Close CRM Agent">
+          <span data-icon="x" class="ico"></span>
+        </button>
+      </div>
+      <div id="ai-chat-feed" class="crm-agent-feed">
+        <p class="empty">Ask about hotel SOPs, bookings, Razorpay verification, or branch resources.</p>
+      </div>
+      <details class="crm-agent-upload">
+        <summary>Upload hotel doc (PDF, Image, Text &middot; Max 5 MB)</summary>
+        <form id="ai-doc-upload-form" class="crm-agent-upload-form">
+          <input type="file" name="file" accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" required>
+          <div class="crm-agent-upload-row">
+            <select name="mode">
+              <option value="new">New doc</option>
+              <option value="update" id="ai-doc-mode-update">Update (CEO)</option>
+            </select>
+            <input name="parent_doc_id" placeholder="Doc ID (optional)">
+            <button type="submit">Index</button>
+          </div>
+          <p class="hint" id="ai-doc-status"></p>
+        </form>
+      </details>
+      <form id="ai-chat-form" class="crm-agent-form">
+        <input id="ai-chat-input" name="query" placeholder="Ask CRM Agent..." required>
+        <button type="submit" class="primary">Send</button>
+      </form>
+    </aside>
 
     <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile navigation"></nav>
   </div>

@@ -31,7 +31,7 @@ import { loadTickets } from "./tickets.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadBilling } from "./billing.js";
 import { loadWhatsApp } from "./whatsapp.js";
-import { loadAiAssistant } from "./ai.js";
+import { loadAiAssistant, toggleCrmAgent } from "./ai.js";
 
 const PAGE_TITLES = {
   dashboard: "Dashboard",
@@ -49,7 +49,7 @@ const PAGE_TITLES = {
   notifications: "Notifications",
   billing: "Billing & GST",
   whatsapp: "WhatsApp CRM",
-  ai: "AI Assistant",
+  ai: "CRM Agent",
 };
 
 const PAGE_LOADERS = {
@@ -188,6 +188,8 @@ function applyRoleVisibility() {
   document.querySelectorAll("[data-ceo]").forEach((node) => {
     node.classList.toggle("hidden", !isCeo());
   });
+  const fab = $("crm-agent-fab");
+  if (fab) fab.classList.toggle("hidden", !canSeePage("ai"));
   const active = parseHash().name;
   renderMobileBottomNav(active === "room" ? "rooms" : active);
 }
@@ -291,8 +293,16 @@ async function refreshAll() {
 }
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest && event.target.closest("#main-nav a");
-  if (link) clearMessage();
+  const link = event.target.closest && event.target.closest('a[data-page="ai"], a[href="#/ai"]');
+  if (link) {
+    event.preventDefault();
+    clearMessage();
+    closeDrawer();
+    toggleCrmAgent();
+    return;
+  }
+  const navLink = event.target.closest && event.target.closest("#main-nav a");
+  if (navLink) clearMessage();
 });
 
 window.addEventListener("hashchange", () => {
