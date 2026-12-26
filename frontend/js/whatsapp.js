@@ -48,6 +48,22 @@ function loadMetaSdk(appId) {
 
 export async function loadWhatsApp() {
   try {
+    const params = new URLSearchParams(location.search);
+    const oauthCode = params.get("code");
+    if (oauthCode && isCeo()) {
+      const redirectUri = location.origin + "/ui/";
+      history.replaceState(null, "", location.pathname + "#/whatsapp");
+      try {
+        await api("POST", "/whatsapp/embedded-signup", {
+          code: oauthCode,
+          redirect_uri: redirectUri,
+        });
+        showMessage("Meta WhatsApp Business connected.", "ok");
+      } catch (err) {
+        showMessage(err.message, "error");
+      }
+    }
+
     const [cfgRes, tplRes, msgRes] = await Promise.all([
       api("GET", "/whatsapp/config"),
       api("GET", "/whatsapp/templates"),
@@ -196,44 +212,23 @@ $("wa-embedded-signup-btn").addEventListener("click", () => {
   }
   const appId = metaConfig.meta_app_id;
   const configId = metaConfig.meta_config_id;
-  if (appId && configId && window.FB) {
-    try {
-      window.FB.login(
-        (response) => {
-          if (response && response.authResponse && response.authResponse.code) {
-            api("POST", "/whatsapp/embedded-signup", {
-              code: response.authResponse.code,
-              waba_id: embeddedSession.waba_id,
-              phone_number_id: embeddedSession.phone_number_id,
-            })
-              .then(() => {
-                showMessage("Meta WhatsApp Business connected.", "ok");
-                return loadWhatsApp();
-              })
-              .catch((err) => showMessage(err.message, "error"));
-          } else {
-            showMessage("Meta signup was cancelled or popup was closed.", "info");
-          }
-        },
-        {
-          config_id: configId,
-          response_type: "code",
-          override_default_response_type: true,
-          extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
-        }
-      );
-      return;
-    } catch (err) {
-      showMessage("Facebook Login error: " + err.message, "error");
-    }
+  if (appId && configId) {
+    const btn = $("wa-embedded-signup-btn");
+    btn.disabled = true;
+    btn.textContent = "Redirecting to Meta...";
+    const redirectUri = location.origin + "/ui/";
+    const oauthUrl =
+      "https://www.facebook.com/v21.0/dialog/oauth" +
+      "?client_id=" + encodeURIComponent(appId) +
+      "&config_id=" + encodeURIComponent(configId) +
+      "&response_type=code" +
+      "&override_default_response_type=true" +
+      "&redirect_uri=" + encodeURIComponent(redirectUri);
+    window.location.assign(oauthUrl);
+    return;
   }
   $("wa-manual-connect-form").classList.remove("hidden");
-  showMessage(
-    appId && configId
-      ? "Facebook Login SDK was blocked or is still loading. Allow connect.facebook.net or connect using your WABA & Phone Number ID below."
-      : "Enter your Meta Business WABA & Phone Number ID below to complete connection.",
-    "info"
-  );
+  showMessage("Enter your Meta Business WABA & Phone Number ID below to complete connection.", "info");
 });
 
 $("wa-manual-connect-form").addEventListener("submit", async (e) => {

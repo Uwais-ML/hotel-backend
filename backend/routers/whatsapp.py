@@ -61,6 +61,7 @@ DEFAULT_TEMPLATES = (
 
 class EmbeddedSignupIn(BaseModel):
     code: str | None = None
+    redirect_uri: str | None = None
     waba_id: str | None = Field(default=None, max_length=80)
     phone_number_id: str | None = Field(default=None, max_length=80)
     display_phone: str | None = Field(default=None, max_length=30)
@@ -154,7 +155,9 @@ def get_whatsapp_config(
                 select(whatsapp_connections).where(whatsapp_connections.c.business_id == biz_id)
             )
         )
-    base_url = str(request.base_url).rstrip("/")
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    base_url = f"{proto}://{host}".rstrip("/")
     webhook_url = f"{base_url}/webhooks/whatsapp/{biz_id}"
     safe_conn = None
     if row:
@@ -186,20 +189,28 @@ def whatsapp_embedded_signup(
     app_id = os.getenv("META_APP_ID", "").strip()
     app_secret = os.getenv("META_APP_SECRET", "").strip()
     if payload.code and app_id and app_secret and not access_token:
+        oauth_params = {
+            "client_id": app_id,
+            "client_secret": app_secret,
+            "code": payload.code,
+        }
+        if payload.redirect_uri:
+            oauth_params["redirect_uri"] = payload.redirect_uri
         try:
             resp = httpx.get(
                 "https://graph.facebook.com/v21.0/oauth/access_token",
-                params={
-                    "client_id": app_id,
-                    "client_secret": app_secret,
-                    "code": payload.code,
-                },
+                params=oauth_params,
                 timeout=8.0,
             )
             if resp.is_success:
                 access_token = resp.json().get("access_token", "")
-        except Exception:
-            pass
+            else:
+                detail = resp.json().get("error", {}).get("message") or resp.text
+                raise HTTPException(status_code=400, detail=f"Meta OAuth error: {detail}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Meta OAuth request failed: {exc}")
 
     waba_id = (payload.waba_id or "").strip() or f"waba_{biz_id}"
     phone_number_id = (payload.phone_number_id or "").strip() or f"phone_{biz_id}"

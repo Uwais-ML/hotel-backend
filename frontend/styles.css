@@ -1579,3 +1579,8 @@ th { color: var(--text-muted); font-weight: 600; white-space: nowrap; background
     display: none !important;
   }
 }
+
+.info-item code {
+  word-break: break-all;
+  font-size: 12.5px;
+}

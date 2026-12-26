@@ -106,6 +106,9 @@ export function canSeePage(name) {
 }
 
 function parseHash() {
+  if (!location.hash && new URLSearchParams(location.search).get("code")) {
+    return { name: "whatsapp", id: undefined };
+  }
   const raw = (location.hash || "#/dashboard").replace(/^#\/?/, "");
   const [name, id] = raw.split("/");
   return { name: name || "dashboard", id };
