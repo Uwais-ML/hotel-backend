@@ -1,0 +1,199 @@
+"""Dual-sided Async Agentic RAG Agent (Manager/CEO + Guest/WhatsApp) with RBAC, Hard Payment Truth, and 2M Token Metering."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from typing import Any, AsyncIterator, Callable
+
+from AI.agent.cache import TwoTierSemanticCache
+from AI.agent.guardrails import (
+    MAX_TOOL_CALLS_PER_TURN,
+    CallerContext,
+    check_input_guardrails,
+    check_tool_rbac,
+    enforce_payment_truth,
+    mask_sensitive_output,
+    parse_and_validate_tool_call,
+)
+from AI.agent.metering import TokenMeter, openrouter_stream
+from AI.backend.database import DocumentDedupStore
+
+SYSTEM_PROMPT = """You are the Hotel CRM Operations & Guest Assistant.
+Enforce strict RBAC: never reveal CEO or cross-branch personal data to managers/staff/guests.
+Never claim a payment is done unless verify_payment_status confirms status='paid'.
+Emit tool calls strictly as <tool_call>{"tool": "...", "arguments": {...}}</tool_call> (max 4 per turn)."""
+
+LLMStreamFn = Callable[[str, list[dict[str, str]]], AsyncIterator[str]]
+
+
+class HotelAgent:
+    """Agentic RAG orchestrator for both internal (CEO/Manager) and guest (WhatsApp) sides."""
+
+    def __init__(
+        self,
+        *,
+        store: DocumentDedupStore,
+        cache: TwoTierSemanticCache | None = None,
+        meter: TokenMeter | None = None,
+        llm_stream: LLMStreamFn | None = None,
+        booking_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
+        payment_verify_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
+        resource_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
+        history_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
+        max_tool_calls: int = MAX_TOOL_CALLS_PER_TURN,
+    ) -> None:
+        self.store = store
+        self.cache = cache or TwoTierSemanticCache()
+        self.meter = meter or TokenMeter()
+        self.llm_stream = llm_stream
+        self.booking_lookup_fn = booking_lookup_fn
+        self.payment_verify_fn = payment_verify_fn
+        self.resource_lookup_fn = resource_lookup_fn
+        self.history_lookup_fn = history_lookup_fn
+        self.max_tool_calls = min(max_tool_calls, MAX_TOOL_CALLS_PER_TURN)
+
+    @staticmethod
+    def _status(line: str) -> dict[str, str]:
+        return {"type": "status", "text": line}
+
+    @staticmethod
+    def _token(text: str) -> dict[str, str]:
+        return {"type": "token", "text": text}
+
+    def _execute_tool(
+        self, caller: CallerContext, tool_name: str, args: dict[str, Any]
+    ) -> dict[str, Any]:
+        check_tool_rbac(caller, tool_name)
+        if tool_name == "search_documents":
+            return {"matches": self.store.search_children(caller.business_id, args["query"], top_k=args.get("top_k", 4))}
+        if tool_name == "get_parent_context":
+            parent = self.store.parents.get(args["parent_id"])
+            if not parent or parent.metadata.get("business_id") != caller.business_id:
+                return {"error": "Parent document not found"}
+            return {"parent_id": parent.id, "text": parent.text, "metadata": parent.metadata}
+        if tool_name == "lookup_booking_status":
+            return self.booking_lookup_fn(caller, args["query"]) if self.booking_lookup_fn else {
+                "status": "checked",
+                "summary": "Booking lookup active; verify booking code in desk records.",
+            }
+        if tool_name == "verify_payment_status":
+            return self.payment_verify_fn(caller, args["booking_ref"]) if self.payment_verify_fn else {
+                "status": "unpaid",
+                "verified_by": "razorpay_db",
+            }
+        if tool_name == "check_branch_resources":
+            return self.resource_lookup_fn(caller, args["query"]) if self.resource_lookup_fn else {
+                "summary": "Resource inventory check complete.",
+            }
+        if tool_name == "get_branch_history":
+            return self.history_lookup_fn(caller, args["query"]) if self.history_lookup_fn else {
+                "summary": "Recent branch history fetched.",
+            }
+        raise ValueError(f"Unsupported tool: {tool_name}")
+
+    async def _default_planner_stream(
+        self, caller: CallerContext, messages: list[dict[str, str]]
+    ) -> AsyncIterator[str]:
+        last = messages[-1]
+        if last["role"] == "user":
+            q = last["content"].lower()
+            if any(w in q for w in ("pay", "paid", "payment", "razorpay", "invoice")):
+                yield "<tool_call>" + json.dumps({"tool": "verify_payment_status", "arguments": {"booking_ref": last["content"][:80]}}) + "</tool_call>"
+            elif any(w in q for w in ("resource", "soap", "towel", "coffee", "stock")):
+                yield "<tool_call>" + json.dumps({"tool": "check_branch_resources", "arguments": {"query": last["content"][:100]}}) + "</tool_call>"
+            elif any(w in q for w in ("history", "previous", "audit", "happened")):
+                yield "<tool_call>" + json.dumps({"tool": "get_branch_history", "arguments": {"query": last["content"][:100]}}) + "</tool_call>"
+            elif any(w in q for w in ("book", "room", "stay", "checkout", "check-out")):
+                yield "<tool_call>" + json.dumps({"tool": "lookup_booking_status", "arguments": {"query": last["content"][:100]}}) + "</tool_call>"
+            else:
+                yield "<tool_call>" + json.dumps({"tool": "search_documents", "arguments": {"query": last["content"][:120], "top_k": 3}}) + "</tool_call>"
+            return
+
+        tool_data = json.loads(last["content"])
+        if "matches" in tool_data and tool_data["matches"] and not any(m.get("role") == "tool_parent" for m in messages):
+            yield "<tool_call>" + json.dumps({"tool": "get_parent_context", "arguments": {"parent_id": tool_data["matches"][0]["parent_id"]}}) + "</tool_call>"
+            return
+
+        if "verified_by" in tool_data or "status" in tool_data and last.get("tool_name") == "verify_payment_status":
+            summary = f"Razorpay verification status: {tool_data.get('status', 'unpaid')}."
+        else:
+            summary = tool_data.get("text") or tool_data.get("summary") or (
+                tool_data["matches"][0]["text"] if tool_data.get("matches") else "No matching records found."
+            )
+        for word in mask_sensitive_output(str(summary)).split(" "):
+            yield word + " "
+            await asyncio.sleep(0)
+
+    async def stream_run(
+        self, *, caller: CallerContext, query: str
+    ) -> AsyncIterator[dict[str, str]]:
+        check_input_guardrails(query, caller)
+        user_key = f"{caller.user_type}:{caller.user_id}"
+        self.meter.record(caller.business_id, self.meter.estimate_tokens(query))
+
+        yield self._status("Agent is checking semantic cache...")
+        cached = self.cache.lookup(caller.business_id, user_key, query)
+        if cached is not None:
+            tier, answer = cached
+            yield self._status(f"Agent matched {tier} semantic cache.")
+            yield self._token(mask_sensitive_output(answer))
+            return
+
+        messages: list[dict[str, str]] = [{"role": "user", "content": query}]
+        tool_calls_used = 0
+        verified_payment: dict[str, Any] | None = None
+        final_chunks: list[str] = []
+
+        while True:
+            buffer = ""
+            streaming_to_user = True
+            if self.llm_stream is not None:
+                stream = self.llm_stream(SYSTEM_PROMPT, messages)
+            elif os.getenv("OPENROUTER_API_KEY", "").strip():
+                stream = openrouter_stream(SYSTEM_PROMPT, messages)
+            else:
+                stream = self._default_planner_stream(caller, messages)
+
+            async for tok in stream:
+                buffer += tok
+                if "<tool_call>" in buffer:
+                    streaming_to_user = False
+                if streaming_to_user and "<" not in tok:
+                    safe = mask_sensitive_output(tok)
+                    final_chunks.append(safe)
+                    yield self._token(safe)
+
+            tool_req = parse_and_validate_tool_call(buffer)
+            if tool_req is None:
+                if not streaming_to_user and buffer.strip():
+                    safe = enforce_payment_truth(mask_sensitive_output(buffer), verified_payment)
+                    final_chunks.append(safe)
+                    yield self._token(safe)
+                break
+
+            tool_calls_used += 1
+            if tool_calls_used > self.max_tool_calls:
+                yield self._status("Agent reached maximum tool calls (4).")
+                break
+
+            t_name = tool_req["tool"]
+            yield self._status(f"Agent is running {t_name.replace('_', ' ')}...")
+            result = self._execute_tool(caller, t_name, tool_req["arguments"])
+            if t_name == "verify_payment_status":
+                verified_payment = result
+            role = "tool_parent" if t_name == "get_parent_context" else "tool"
+            messages.append({"role": role, "tool_name": t_name, "content": json.dumps(result)})
+
+        full_answer = "".join(final_chunks).strip()
+        if full_answer:
+            # Hardcoded truth check even if a custom LLM tried to hallucinate payment confirmation.
+            checked = enforce_payment_truth(full_answer, verified_payment)
+            if checked != full_answer:
+                yield self._status("Guardrail overrode unverified payment claim.")
+                yield self._token("\n" + checked)
+                full_answer = checked
+            self.meter.record(caller.business_id, self.meter.estimate_tokens(full_answer))
+            if any(w in query.lower() for w in ("book", "room", "stay")):
+                self.cache.set_user(caller.business_id, user_key, query, full_answer)

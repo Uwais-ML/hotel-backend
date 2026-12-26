@@ -243,6 +243,7 @@
           <a href="#/customers" data-page="customers"><span data-icon="users" class="ico"></span><span>Customers</span></a>
           <a href="#/billing" data-page="billing"><span data-icon="ticket" class="ico"></span><span>Billing &amp; GST</span></a>
           <a href="#/whatsapp" data-page="whatsapp"><span data-icon="bell" class="ico"></span><span>WhatsApp CRM</span></a>
+          <a href="#/ai" data-page="ai"><span data-icon="dashboard" class="ico"></span><span>AI Assistant</span></a>
         </div>
 
         <div class="nav-group">
@@ -760,6 +761,39 @@
           <div class="card">
             <h2>Guest Chats &amp; Document Verification</h2>
             <div id="wa-messages-list"></div>
+          </div>
+        </section>
+
+        <!-- AI Assistant -->
+        <section class="page hidden" id="page-ai">
+          <div class="card">
+            <h2>AI Operations Assistant</h2>
+            <p class="hint" id="ai-usage-summary">Loading token quota...</p>
+            <div id="ai-chat-feed" style="max-height: 360px; overflow-y: auto; margin-bottom: 12px;">
+              <p class="empty">Ask about hotel SOPs, bookings, Razorpay verification, or branch resources.</p>
+            </div>
+            <form id="ai-chat-form" class="inline-form">
+              <label class="span-2">Ask AI Assistant
+                <input id="ai-chat-input" name="query" placeholder="e.g. Check payment status, branch resources, or SOPs..." required>
+              </label>
+              <button type="submit" class="primary">Send</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Knowledge Base Upload (PDF, Image OCR, Text &middot; Max 5 MB)</h2>
+            <form id="ai-doc-upload-form" class="inline-form">
+              <label>Document File <input type="file" name="file" accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" required></label>
+              <label>Mode
+                <select name="mode">
+                  <option value="new">New document (hash dedup)</option>
+                  <option value="update" id="ai-doc-mode-update">Update existing (CEO chunk diff)</option>
+                </select>
+              </label>
+              <label>Existing Doc ID (for update) <input name="parent_doc_id" placeholder="Optional doc_id"></label>
+              <button type="submit">Upload &amp; Index</button>
+            </form>
+            <p class="hint" id="ai-doc-status"></p>
           </div>
         </section>
       </main>

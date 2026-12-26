@@ -21,6 +21,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.routers import (
+    ai_agent,
     auth,
     availability,
     billing,
@@ -78,6 +79,7 @@ for _router in (
     tickets.router,
     billing.router,
     whatsapp.router,
+    ai_agent.router,
 ):
     app.include_router(_router)
 

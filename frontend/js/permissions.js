@@ -165,6 +165,15 @@ const FEATURE_GROUPS = [
       "POST /whatsapp/messages/{message_id}/verify": "Update document verification status",
     },
   },
+  {
+    id: "ai",
+    title: "AI Assistant & Knowledge Base",
+    items: {
+      "GET /ai/usage": "View AI token usage & quota",
+      "POST /ai/chat": "Use AI Operations Assistant",
+      "POST /ai/documents": "Upload hotel knowledge documents",
+    },
+  },
 ];
 
 const PRESETS = [

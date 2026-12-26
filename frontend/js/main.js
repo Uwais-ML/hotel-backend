@@ -31,6 +31,7 @@ import { loadTickets } from "./tickets.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadBilling } from "./billing.js";
 import { loadWhatsApp } from "./whatsapp.js";
+import { loadAiAssistant } from "./ai.js";
 
 const PAGE_TITLES = {
   dashboard: "Dashboard",
@@ -48,6 +49,7 @@ const PAGE_TITLES = {
   notifications: "Notifications",
   billing: "Billing & GST",
   whatsapp: "WhatsApp CRM",
+  ai: "AI Assistant",
 };
 
 const PAGE_LOADERS = {
@@ -66,6 +68,7 @@ const PAGE_LOADERS = {
   notifications: () => loadNotifications(),
   billing: () => loadBilling(),
   whatsapp: () => loadWhatsApp(),
+  ai: () => loadAiAssistant(),
 };
 
 const PAGE_PERMISSIONS = {
@@ -80,6 +83,7 @@ const PAGE_PERMISSIONS = {
   tasks: ["GET /tasks"],
   billing: ["GET /billing/invoices", "GET /payment-links"],
   whatsapp: ["GET /whatsapp/messages", "GET /whatsapp/templates"],
+  ai: ["POST /ai/chat"],
 };
 
 const BOTTOM_NAV_ORDER = [
@@ -95,6 +99,7 @@ const BOTTOM_NAV_ORDER = [
   { page: "customers", label: "Guests", iconName: "users" },
   { page: "billing", label: "Billing", iconName: "ticket" },
   { page: "whatsapp", label: "WhatsApp", iconName: "bell" },
+  { page: "ai", label: "AI", iconName: "dashboard" },
   { page: "employees", label: "Team", iconName: "badge" },
 ];
 

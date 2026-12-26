@@ -609,6 +609,9 @@ TENANT_COVERED_ROUTES = {
     ("GET", "/whatsapp/messages"),
     ("POST", "/whatsapp/send"),
     ("POST", "/whatsapp/messages/{message_id}/verify"),
+    ("GET", "/ai/usage"),
+    ("POST", "/ai/documents"),
+    ("POST", "/ai/chat"),
 }
 
 

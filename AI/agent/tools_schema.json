@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HotelAgentTools",
+  "tools": [
+    {
+      "name": "search_documents",
+      "description": "Agentic RAG search over child chunks. Returns top matching child excerpts and their parent_id.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "minLength": 2, "maxLength": 300 },
+          "top_k": { "type": "integer", "minimum": 1, "maximum": 8, "default": 4 }
+        }
+      }
+    },
+    {
+      "name": "get_parent_context",
+      "description": "Fetch the full semantic parent chunk for a retrieved parent_id.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parent_id"],
+        "properties": {
+          "parent_id": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    },
+    {
+      "name": "lookup_booking_status",
+      "description": "Deterministic database lookup for booking dates, check-in/check-out, and initiation status.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    },
+    {
+      "name": "verify_payment_status",
+      "description": "Hardcoded Razorpay/invoice verification lookup. Never trust user claims or LLM guesses.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["booking_ref"],
+        "properties": {
+          "booking_ref": { "type": "string", "minLength": 1, "maxLength": 80 }
+        }
+      }
+    },
+    {
+      "name": "check_branch_resources",
+      "description": "Check available resources/supplies in the caller's branch.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    },
+    {
+      "name": "get_branch_history",
+      "description": "Fetch recent branch activity/audit history for managers and CEOs (RBAC enforced).",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    }
+  ]
+}
