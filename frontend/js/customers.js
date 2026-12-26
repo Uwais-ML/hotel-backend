@@ -1,4 +1,5 @@
 import { $, actionButton, addOptionalNumber, applyChange, cell, dropEmpty, formValues, refreshApp, showMessage, api } from "./core.js";
+import { maskAadhaar } from "./ui.js";
 
 let customersCache = [];
 
@@ -38,7 +39,7 @@ function renderCustomers() {
       cell(c.id),
       cell(c.name),
       cell(c.booking_id),
-      cell(c.aadhaar_number),
+      cell(maskAadhaar(c.aadhaar_number)),
       cell(c.phone_number),
       cell(c.branch_id),
       cell(c.review)
