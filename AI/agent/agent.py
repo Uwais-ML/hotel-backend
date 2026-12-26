@@ -50,6 +50,7 @@ class HotelAgent:
         payment_verify_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
         resource_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
         history_lookup_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
+        layout_fn: Callable[[CallerContext, str], dict[str, Any]] | None = None,
         max_tool_calls: int = MAX_TOOL_CALLS_PER_TURN,
     ) -> None:
         self.store = store
@@ -60,6 +61,7 @@ class HotelAgent:
         self.payment_verify_fn = payment_verify_fn
         self.resource_lookup_fn = resource_lookup_fn
         self.history_lookup_fn = history_lookup_fn
+        self.layout_fn = layout_fn
         self.max_tool_calls = min(max_tool_calls, MAX_TOOL_CALLS_PER_TURN)
         self.history_buffer: dict[tuple[int, str], deque[dict[str, str]]] = {}
 
@@ -99,6 +101,10 @@ class HotelAgent:
         if tool_name == "get_branch_history":
             return self.history_lookup_fn(caller, args["query"]) if self.history_lookup_fn else {
                 "summary": "Recent branch history fetched.",
+            }
+        if tool_name == "manage_branch_layout":
+            return self.layout_fn(caller, args["query"]) if self.layout_fn else {
+                "summary": "Branch layout checked.",
             }
         raise ValueError(f"Unsupported tool: {tool_name}")
 
@@ -165,6 +171,8 @@ class HotelAgent:
             pre_tool = ("check_branch_resources", {"query": query[:100]})
         elif any(w in q_low for w in ("history", "previous", "audit", "happened")):
             pre_tool = ("get_branch_history", {"query": query[:100]})
+        elif any(w in q_low for w in ("how many room", "how many floor", "add ", "floor", "floors")) and ("room" in q_low or "floor" in q_low):
+            pre_tool = ("manage_branch_layout", {"query": query[:150]})
         elif any(w in q_low for w in ("book", "room", "stay", "customer", "guest", "occupied", "vacant", "checkout", "check-out")):
             pre_tool = ("lookup_booking_status", {"query": query[:100]})
 

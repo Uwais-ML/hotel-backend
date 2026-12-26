@@ -15,8 +15,8 @@ from AI.backend.database import DocumentDedupStore
 from AI.rag import ParentChildChunker
 from AI.rag.ingest import ingest_document
 from backend.deps import require_permission
-from backend.helpers import _all, _one, _require_business_id
-from backend.tables import audit_log, bookings, branches, employees, invoices, payment_links, resources, rooms, stays
+from backend.helpers import _all, _one, _require_business_id, _utcnow
+from backend.tables import audit_log, bookings, branches, customers, employees, floors, invoices, payment_links, resources, rooms, stays
 from db.database import get_connection
 
 router = APIRouter()
@@ -52,10 +52,12 @@ def _lookup_booking_db(caller: CallerContext, query: str) -> dict[str, Any]:
             bk_q = bk_q.where(bookings.c.branch_id == target_branch_id)
         bk_rows = _all(conn.execute(bk_q.order_by(bookings.c.id.desc()).limit(30)))
         bk_map = {b["id"]: b for b in bk_rows}
+        cust_rows = _all(conn.execute(select(customers).where(customers.c.business_id == caller.business_id)))
+        cust_map = {c["id"]: c["name"] for c in cust_rows}
 
     if stay_rows:
         active = [
-            f"{bk_map.get(s.get('booking_id'), {}).get('primary_guest_name') or 'Guest'} in Room {room_map.get(s.get('room_id'), s.get('room_id'))} ({br_map.get(s.get('branch_id'), 'Branch')}, {s.get('status') or 'booked'}, {s.get('check_in_date')} to {s.get('check_out_date')})"
+            f"{cust_map.get(s.get('customer_id')) or bk_map.get(s.get('booking_id'), {}).get('primary_guest_name') or 'Guest'} in Room {room_map.get(s.get('room_id'), s.get('room_id'))} ({br_map.get(s.get('branch_id'), 'Branch')}, {s.get('status') or 'booked'}, {s.get('check_in_date')} to {s.get('check_out_date')})"
             for s in stay_rows[:10]
         ]
         return {"status": "found", "count": len(stay_rows), "summary": "Stays: " + "; ".join(active)}
@@ -117,6 +119,100 @@ def _lookup_history_db(caller: CallerContext, query: str) -> dict[str, Any]:
     return {"summary": "Recent activity: " + "; ".join(lines) + "."}
 
 
+def _branch_layout_db(caller: CallerContext, query: str) -> dict[str, Any]:
+    import re
+    from sqlalchemy import insert
+    from db.database import endpoint_matches
+
+    q_low = query.lower()
+    wants_add = any(w in q_low for w in ("add ", "create ", "clone ", "duplicate ")) and "floor" in q_low
+    with get_connection() as conn:
+        br_rows = _all(conn.execute(select(branches).where(branches.c.business_id == caller.business_id)))
+        target_branch = None
+        if caller.user_type != "ceo" and caller.branch_id is not None:
+            target_branch = next((b for b in br_rows if b["id"] == caller.branch_id), None)
+        else:
+            target_branch = next((b for b in br_rows if b["location"].lower() in q_low), br_rows[0] if br_rows else None)
+        if not target_branch:
+            return {"status": "none", "summary": "No matching branch found."}
+
+        bid = target_branch["id"]
+        fl_rows = _all(
+            conn.execute(select(floors).where(floors.c.business_id == caller.business_id, floors.c.branch_id == bid).order_by(floors.c.floor_number))
+        )
+        rm_rows = _all(
+            conn.execute(select(rooms).where(rooms.c.business_id == caller.business_id, rooms.c.branch_id == bid).order_by(rooms.c.id))
+        )
+
+        if not wants_add:
+            return {
+                "status": "ok",
+                "summary": f"{target_branch['location']} branch has {len(fl_rows)} floor(s) and {len(rm_rows)} room(s).",
+            }
+
+        if caller.user_type != "ceo" and "*" not in caller.permissions:
+            if not (endpoint_matches(caller.permissions, "POST", "/floors") and endpoint_matches(caller.permissions, "POST", "/rooms")):
+                raise PermissionError("RBAC blocked: you need POST /floors and POST /rooms permission to add floors.")
+
+        word_nums = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+        count = 1
+        m = re.search(r"\b(\d+)\s+more\s+floor", q_low) or re.search(r"\badd\s+(\d+)\s+", q_low)
+        if m:
+            count = max(1, min(10, int(m.group(1))))
+        else:
+            for w, n in word_nums.items():
+                if f" {w} " in f" {q_low} ":
+                    count = n
+                    break
+
+        template_floor = fl_rows[0] if fl_rows else None
+        template_rooms = [r for r in rm_rows if template_floor and r["floor_id"] == template_floor["id"]] if template_floor else []
+        max_floor_num = max((f["floor_number"] for f in fl_rows), default=0)
+        created_floors = 0
+        created_rooms = 0
+        for i in range(1, count + 1):
+            fnum = max_floor_num + i
+            new_fl = _one(
+                conn.execute(
+                    insert(floors)
+                    .values(
+                        business_id=caller.business_id,
+                        branch_id=bid,
+                        floor_number=fnum,
+                        name=f"Floor {fnum}",
+                        created_at=_utcnow(),
+                    )
+                    .returning(floors)
+                )
+            )
+            created_floors += 1
+            for idx, tr in enumerate(template_rooms, start=1):
+                rnum = f"{fnum}{idx:02d}"
+                conn.execute(
+                    insert(rooms).values(
+                        business_id=caller.business_id,
+                        branch_id=bid,
+                        floor_id=new_fl["id"],
+                        category_id=tr.get("category_id"),
+                        room_number=rnum,
+                        room_type=tr.get("room_type") or "normal",
+                        facilities=tr.get("facilities") or [],
+                        capacity=tr.get("capacity") or 2,
+                        rate=tr.get("rate"),
+                        created_at=_utcnow(),
+                    )
+                )
+                created_rooms += 1
+
+        return {
+            "status": "created",
+            "summary": (
+                f"Added {created_floors} floor(s) and {created_rooms} room(s) to {target_branch['location']} branch "
+                f"(now {len(fl_rows) + created_floors} floors and {len(rm_rows) + created_rooms} rooms total)."
+            ),
+        }
+
+
 _agent = HotelAgent(
     store=_rag_store,
     meter=_meter,
@@ -124,6 +220,7 @@ _agent = HotelAgent(
     payment_verify_fn=_verify_payment_db,
     resource_lookup_fn=_lookup_resources_db,
     history_lookup_fn=_lookup_history_db,
+    layout_fn=_branch_layout_db,
 )
 
 
