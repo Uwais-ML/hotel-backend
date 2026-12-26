@@ -37,8 +37,8 @@ export async function loadTickets() {
         td.className = "actions";
         if (t.status === "pending" && !t.expired) {
           td.append(
-            actionButton("Accept", "", () => reviewTicket(t, "accept")),
-            actionButton("Decline", "danger", () => reviewTicket(t, "decline"))
+            actionButton("Accept", "", () => reviewTicket(t, "accept", badge, statusTd, td)),
+            actionButton("Decline", "danger", () => reviewTicket(t, "decline", badge, statusTd, td))
           );
         }
         tr.append(td);
@@ -53,17 +53,26 @@ export async function loadTickets() {
   }
 }
 
-async function reviewTicket(ticket, decision) {
+async function reviewTicket(ticket, decision, badge, statusTd, actionsTd) {
   const note = window.prompt(
     (decision === "accept" ? "Accept" : "Decline") + " ticket #" + ticket.id + " (optional note):",
     ""
   );
   if (note === null) return;
+  const cleanNote = note.trim();
+  const nextStatus = decision === "accept" ? "accepted" : "declined";
+  if (badge) {
+    badge.className = "badge " + nextStatus;
+    badge.textContent = nextStatus;
+  }
+  if (statusTd && cleanNote) {
+    statusTd.append(document.createTextNode(" " + cleanNote));
+  }
+  if (actionsTd) actionsTd.innerHTML = "";
+  showMessage("Ticket #" + ticket.id + " " + nextStatus + ".", "ok");
   try {
-    clearMessage();
-    await api("POST", "/tickets/" + ticket.id + "/" + decision, note.trim() ? { note: note.trim() } : {});
-    showMessage("Ticket #" + ticket.id + " " + decision + "ed.", "ok");
-    await refreshApp();
+    await api("POST", "/tickets/" + ticket.id + "/" + decision, cleanNote ? { note: cleanNote } : {});
+    refreshApp();
   } catch (err) {
     showMessage(err.message, "error");
     await loadTickets();

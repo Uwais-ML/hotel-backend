@@ -31,7 +31,7 @@ export async function loadNotifications() {
       tr.append(cell(formatWhen(n.created_at)), msgTd);
       const td = document.createElement("td");
       td.className = "actions";
-      if (!n.is_read) td.append(actionButton("Mark read", "", () => markNotificationRead(n)));
+      if (!n.is_read) td.append(actionButton("Mark read", "", () => markNotificationRead(n, tr, td)));
       tr.append(td);
       tbody.append(tr);
     }
@@ -43,11 +43,22 @@ export async function loadNotifications() {
   }
 }
 
-async function markNotificationRead(notification) {
+async function markNotificationRead(notification, tr, actionsTd) {
+  if (tr) {
+    tr.classList.remove("unread");
+    const badge = tr.querySelector(".badge.pending");
+    if (badge) badge.remove();
+  }
+  if (actionsTd) actionsTd.innerHTML = "";
+  const navBadge = $("nav-unread");
+  const current = Math.max(0, Number(navBadge.textContent || 0) - 1);
+  navBadge.textContent = String(current);
+  navBadge.classList.toggle("hidden", current === 0);
+  $("notifications-count").textContent = current ? "(" + current + " unread)" : "";
   try {
     await api("POST", "/notifications/" + notification.id + "/read");
-    await loadNotifications();
   } catch (err) {
     showMessage(err.message, "error");
+    await loadNotifications();
   }
 }

@@ -57,6 +57,7 @@ export function saveSession(data) {
 }
 
 export function clearSession() {
+  clearApiCache();
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   store.user = null;
@@ -88,6 +89,25 @@ function errorFromResponse(res, data, token) {
   return new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
 }
 
+const GET_CACHE_TTL_MS = 15000;
+const getCache = new Map();
+const inFlightGets = new Map();
+
+export function clearApiCache() {
+  getCache.clear();
+  inFlightGets.clear();
+}
+
+export function prefetchGet(path) {
+  const token = getToken();
+  if (!token) return;
+  const key = token + ":" + path;
+  const cached = getCache.get(key);
+  if (cached && Date.now() - cached.at < GET_CACHE_TTL_MS) return;
+  if (inFlightGets.has(key)) return;
+  api("GET", path).catch(() => {});
+}
+
 let pendingSubmit = null;
 
 if (typeof document !== "undefined") {
@@ -114,8 +134,39 @@ if (typeof document !== "undefined") {
 }
 
 export async function api(method, path, body) {
+  const upperMethod = String(method || "GET").toUpperCase();
+  const token = getToken();
+
+  if (upperMethod === "GET" && body === undefined) {
+    const key = (token || "") + ":" + path;
+    const cached = getCache.get(key);
+    if (cached && Date.now() - cached.at < GET_CACHE_TTL_MS) {
+      return { status: cached.status, data: cached.data };
+    }
+    const pending = inFlightGets.get(key);
+    if (pending) return pending;
+
+    const reqPromise = (async () => {
+      const headers = {};
+      if (token) headers["Authorization"] = "Bearer " + token;
+      const res = await fetch(path, { method: "GET", headers });
+      let data = null;
+      const text = await res.text();
+      if (text) {
+        try { data = JSON.parse(text); } catch { data = text; }
+      }
+      if (!res.ok) throw errorFromResponse(res, data, token);
+      getCache.set(key, { status: res.status, data, at: Date.now() });
+      return { status: res.status, data };
+    })().finally(() => {
+      inFlightGets.delete(key);
+    });
+    inFlightGets.set(key, reqPromise);
+    return reqPromise;
+  }
+
   let submitCtx = null;
-  if (method !== "GET" && pendingSubmit) {
+  if (upperMethod !== "GET" && pendingSubmit) {
     submitCtx = pendingSubmit;
     submitCtx.claimed = true;
     pendingSubmit = null;
@@ -127,12 +178,11 @@ export async function api(method, path, body) {
   }
   try {
     const headers = {};
-    const token = getToken();
     if (token) headers["Authorization"] = "Bearer " + token;
     if (body !== undefined) headers["Content-Type"] = "application/json";
 
     const res = await fetch(path, {
-      method,
+      method: upperMethod,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -142,6 +192,7 @@ export async function api(method, path, body) {
       try { data = JSON.parse(text); } catch { data = text; }
     }
     if (!res.ok) throw errorFromResponse(res, data, token);
+    clearApiCache();
     return { status: res.status, data };
   } finally {
     if (submitCtx) {

@@ -179,8 +179,8 @@ export async function loadTasks() {
       }
       if (t.can_review) {
         actionsTd.append(
-          actionButton("Approve", "", () => reviewTask(t, true)),
-          actionButton("Reject", "danger", () => reviewTask(t, false))
+          actionButton("Approve", "", () => reviewTask(t, true, statusTd, workTd, actionsTd)),
+          actionButton("Reject", "danger", () => reviewTask(t, false, statusTd, workTd, actionsTd))
         );
       }
       if (!actionsTd.children.length) actionsTd.textContent = "-";
@@ -244,21 +244,34 @@ async function setTaskTimer(task) {
   }
 }
 
-async function reviewTask(task, approve) {
+async function reviewTask(task, approve, statusTd, workTd, actionsTd) {
   const label = approve ? "Approve" : "Reject";
   const note = window.prompt(label + " task #" + task.id + " (optional note):", "");
   if (note === null) return;
+  const cleanNote = note.trim();
+  const nextStatus = approve ? "approved" : "rejected";
+  if (statusTd) {
+    statusTd.innerHTML = "";
+    statusTd.append(taskStatusBadge({ ...task, status: nextStatus, is_overdue: false }));
+  }
+  if (workTd && cleanNote) {
+    const n = document.createElement("div");
+    n.className = "hint";
+    n.textContent = "Note: " + cleanNote;
+    workTd.append(n);
+  }
+  if (actionsTd) actionsTd.textContent = "-";
+  showMessage("Task #" + task.id + " " + nextStatus + ".", "ok");
   try {
-    clearMessage();
     const { data } = await api(
       "POST",
       "/tasks/" + task.id + (approve ? "/approve" : "/reject"),
-      note.trim() ? { note: note.trim() } : {}
+      cleanNote ? { note: cleanNote } : {}
     );
     let text = "Task #" + task.id + " " + data.status + ".";
     if (approve && data.change_summary) text += " Applied change: " + data.change_summary + ".";
     showMessage(text, "ok");
-    await refreshApp();
+    refreshApp();
   } catch (err) {
     showMessage(err.message, "error");
     await loadTasks();

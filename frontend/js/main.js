@@ -3,10 +3,12 @@
 import {
   $,
   canManage,
+  clearApiCache,
   clearMessage,
   el,
   hasAnyPermission,
   isCeo,
+  prefetchGet,
   setRefreshHandler,
   setUnauthorizedHandler,
   showMessage,
@@ -185,15 +187,15 @@ function syncHeaderBell() {
   observer.observe(navUnread, { childList: true, characterData: true, attributes: true, subtree: true });
 }
 
-let routeQueue = Promise.resolve();
+let navSeq = 0;
 
 function queueRoute() {
-  routeQueue = routeQueue.then(() => showCurrentPage()).catch(() => {});
-  return routeQueue;
+  return showCurrentPage().catch(() => {});
 }
 
 async function showCurrentPage() {
   if (!store.user) return;
+  const seq = ++navSeq;
   let { name, id } = parseHash();
   if (!PAGE_LOADERS[name]) {
     name = "dashboard";
@@ -205,6 +207,7 @@ async function showCurrentPage() {
   if (name === "room" && !id) {
     name = "rooms";
   }
+  // Switch visible view and active nav immediately so page transitions feel instant.
   document.querySelectorAll(".page").forEach((page) => {
     page.classList.toggle("hidden", page.id !== "page-" + name);
   });
@@ -217,25 +220,54 @@ async function showCurrentPage() {
   try {
     await PAGE_LOADERS[name](id);
   } catch (err) {
-    showMessage(err.message, "error");
+    if (seq === navSeq) showMessage(err.message, "error");
+  }
+}
+
+let prefetchTimer = null;
+
+function scheduleBackgroundPrefetch() {
+  if (prefetchTimer) clearTimeout(prefetchTimer);
+  const run = () => {
+    if (!store.user) return;
+    const targets = [
+      ["rooms", "/rooms"],
+      ["stays", "/stays"],
+      ["bookings", "/bookings"],
+      ["tasks", "/tasks"],
+      ["tickets", "/tickets"],
+      ["customers", "/customers"],
+      ["resources", "/resources"],
+    ];
+    for (const [page, endpoint] of targets) {
+      if (canSeePage(page)) prefetchGet(endpoint);
+    }
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 1200 });
+  } else {
+    prefetchTimer = setTimeout(run, 250);
   }
 }
 
 async function refreshAll() {
   if (!store.user) return;
   applyRoleVisibility();
+  const tasks = [];
   if (hasAnyPermission("GET /branches")) {
-    await loadBranches();
+    tasks.push(loadBranches());
   } else {
     store.branches = [];
   }
   if (canManage()) {
-    await loadEmployees();
+    tasks.push(loadEmployees());
   } else {
     store.employeesCache = [];
   }
-  await loadNotifications();
-  await queueRoute();
+  tasks.push(loadNotifications());
+  tasks.push(queueRoute());
+  await Promise.allSettled(tasks);
+  scheduleBackgroundPrefetch();
 }
 
 document.addEventListener("click", (event) => {
@@ -252,6 +284,7 @@ const refreshBtn = $("refresh-btn");
 if (refreshBtn) {
   refreshBtn.addEventListener("click", () => {
     clearMessage();
+    clearApiCache();
     refreshAll();
   });
 }
