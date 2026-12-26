@@ -146,6 +146,30 @@ class HotelAgent:
         verified_payment: dict[str, Any] | None = None
         final_chunks: list[str] = []
 
+        # Always ground live hotel queries with deterministic DB facts before LLM generation.
+        q_low = query.lower()
+        pre_tool: tuple[str, dict[str, Any]] | None = None
+        if any(w in q_low for w in ("pay", "paid", "payment", "razorpay", "invoice")):
+            pre_tool = ("verify_payment_status", {"booking_ref": query[:80]})
+        elif any(w in q_low for w in ("resource", "soap", "towel", "coffee", "stock")):
+            pre_tool = ("check_branch_resources", {"query": query[:100]})
+        elif any(w in q_low for w in ("history", "previous", "audit", "happened")):
+            pre_tool = ("get_branch_history", {"query": query[:100]})
+        elif any(w in q_low for w in ("book", "room", "stay", "customer", "guest", "occupied", "vacant", "checkout", "check-out")):
+            pre_tool = ("lookup_booking_status", {"query": query[:100]})
+
+        if pre_tool is not None:
+            t_name, t_args = pre_tool
+            yield self._status(f"Agent is running {t_name.replace('_', ' ')}...")
+            tool_calls_used += 1
+            db_res = self._execute_tool(caller, t_name, t_args)
+            if t_name == "verify_payment_status":
+                verified_payment = db_res
+            messages.append({
+                "role": "system",
+                "content": f"Verified database result from {t_name}: {json.dumps(db_res)}. Answer strictly using these facts; never invent guest names or room numbers.",
+            })
+
         while True:
             buffer = ""
             streaming_to_user = True
