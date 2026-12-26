@@ -30,6 +30,12 @@ _CEO_ONLY_QUERY_RE = re.compile(
 _TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 _AADHAAR_RE = re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")
 _PAYMENT_CLAIMED_RE = re.compile(r"\b(payment\s+(is\s+)?done|paid|settled|confirmed)\b", re.I)
+_TICKET_CLAIM_RE = re.compile(
+    r"\b(?:raised|created|opened|filed|submitted|generated)\b[^.\n]{0,60}\btickets?\b|"
+    r"\btickets?\b[^.\n]{0,40}\b(?:has been|have been|was|were|is|are)?\s*(?:raised|created|opened|filed|submitted)\b",
+    re.I,
+)
+_TICKET_ID_RE = re.compile(r"#\s*(\d{1,9})\b")
 
 
 @dataclass(slots=True)
@@ -98,6 +104,27 @@ def check_tool_rbac(caller: CallerContext, tool_name: str) -> None:
             raise PermissionError(
                 f"RBAC blocked: your role ({caller.role}) lacks endpoint access ({' or '.join(required)})."
             )
+
+
+def claims_ticket_action(text: str) -> bool:
+    """True when the text says a ticket was raised or submitted."""
+    return bool(_TICKET_CLAIM_RE.search(text or ""))
+
+
+def enforce_ticket_truth(answer: str, ticket_results: list[dict[str, Any]] | None = None) -> str:
+    """Never let the model say it raised a ticket unless a real ticket tool result exists."""
+    if not claims_ticket_action(answer):
+        return answer
+    evidence = [r for r in (ticket_results or []) if isinstance(r, dict) and r.get("status") == "ticket_raised"]
+    if evidence:
+        allowed = {str(r.get("ticket_id")) for r in evidence if r.get("ticket_id") is not None}
+        mentioned = set(_TICKET_ID_RE.findall(answer))
+        if not mentioned or mentioned <= allowed:
+            return answer
+    return (
+        "I did not raise any ticket. No ticket exists from this message. "
+        "To raise a real ticket, ask me like this: 'raise a ticket for POST /employees'."
+    )
 
 
 def enforce_payment_truth(answer: str, verified_payment: dict[str, Any] | None) -> str:

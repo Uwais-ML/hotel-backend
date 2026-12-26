@@ -15,7 +15,9 @@ from AI.agent.guardrails import (
     CallerContext,
     check_input_guardrails,
     check_tool_rbac,
+    claims_ticket_action,
     enforce_payment_truth,
+    enforce_ticket_truth,
     mask_sensitive_output,
     parse_and_validate_tool_call,
 )
@@ -220,13 +222,18 @@ class HotelAgent:
         cached = self.cache.lookup(caller.business_id, user_key, query)
         if cached is not None:
             tier, answer = cached
-            yield self._status(f"Agent matched {tier} semantic cache.")
-            yield self._token(mask_sensitive_output(answer))
-            return
+            if claims_ticket_action(answer):
+                # A stale answer that claims a ticket was raised is never served.
+                cached = None
+            else:
+                yield self._status(f"Agent matched {tier} semantic cache.")
+                yield self._token(mask_sensitive_output(answer))
+                return
 
         messages: list[dict[str, str]] = [*list(history), {"role": "user", "content": query}]
         tool_calls_used = 0
         verified_payment: dict[str, Any] | None = None
+        ticket_results: list[dict[str, Any]] = []
         final_chunks: list[str] = []
 
         # Always ground live hotel queries with deterministic DB facts before LLM generation.
@@ -289,16 +296,12 @@ class HotelAgent:
                 if "<tool_call>" in buffer:
                     streaming_to_user = False
                 if streaming_to_user and "<" not in tok:
-                    safe = mask_sensitive_output(tok)
-                    final_chunks.append(safe)
-                    yield self._token(safe)
+                    final_chunks.append(mask_sensitive_output(tok))
 
             tool_req = parse_and_validate_tool_call(buffer)
             if tool_req is None:
                 if not streaming_to_user and buffer.strip():
-                    safe = enforce_payment_truth(mask_sensitive_output(buffer), verified_payment)
-                    final_chunks.append(safe)
-                    yield self._token(safe)
+                    final_chunks.append(mask_sensitive_output(buffer))
                 break
 
             tool_calls_used += 1
@@ -309,6 +312,8 @@ class HotelAgent:
             t_name = tool_req["tool"]
             yield self._status(f"Agent is running {t_name.replace('_', ' ')}...")
             result = self._execute_tool(caller, t_name, tool_req["arguments"])
+            if isinstance(result, dict) and result.get("status") == "ticket_raised":
+                ticket_results.append(result)
             if t_name == "verify_payment_status":
                 verified_payment = result
             role = "tool_parent" if t_name == "get_parent_context" else "tool"
@@ -316,14 +321,18 @@ class HotelAgent:
 
         full_answer = "".join(final_chunks).strip()
         if full_answer:
-            # Hardcoded truth check even if a custom LLM tried to hallucinate payment confirmation.
+            # Hardcoded truth checks: no invented payment status and no invented tickets.
             checked = enforce_payment_truth(full_answer, verified_payment)
+            checked = enforce_ticket_truth(checked, ticket_results)
             if checked != full_answer:
-                yield self._status("Guardrail overrode unverified payment claim.")
-                yield self._token("\n" + checked)
-                full_answer = checked
+                yield self._status("Guardrail overrode a claim with no real record.")
+            # The fallback answer is sent only after the truth checks pass.
+            for word in checked.split(" "):
+                yield self._token(word + " ")
+                await asyncio.sleep(0)
+            full_answer = checked
             self.meter.record(caller.business_id, self.meter.estimate_tokens(full_answer))
             history.append({"role": "user", "content": query})
             history.append({"role": "assistant", "content": full_answer})
-            if any(w in query.lower() for w in ("book", "room", "stay")):
+            if any(w in query.lower() for w in ("book", "room", "stay")) and not claims_ticket_action(full_answer):
                 self.cache.set_user(caller.business_id, user_key, query, full_answer)
