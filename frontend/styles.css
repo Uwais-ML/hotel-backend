@@ -1538,3 +1538,44 @@ th { color: var(--text-muted); font-weight: 600; white-space: nowrap; background
     display: none;
   }
 }
+
+/* --- Printable GST Invoice ----------------------------------------------- */
+.invoice-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.invoice-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.invoice-num {
+  text-align: right;
+}
+.invoice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.invoice-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 14px;
+}
+.invoice-rows .invoice-total {
+  font-weight: 700;
+  font-size: 16px;
+  border-bottom: none;
+  padding-top: 4px;
+}
+@media print {
+  .sidebar, .topbar, .mobile-bottom-nav, .drawer-head button, .invoice-sheet button {
+    display: none !important;
+  }
+}

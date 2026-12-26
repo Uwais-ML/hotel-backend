@@ -1,5 +1,24 @@
 {
   "tables": {
+    "businesses": {
+      "columns": {
+        "id": {
+          "type": "integer",
+          "primary_key": true,
+          "autoincrement": true,
+          "nullable": false
+        },
+        "name": {
+          "type": "varchar(160)",
+          "nullable": false
+        },
+        "created_at": {
+          "type": "timestamp",
+          "nullable": false,
+          "default": "now"
+        }
+      }
+    },
     "ceos": {
       "columns": {
         "id": {
@@ -16,6 +35,13 @@
         "password": {
           "type": "text",
           "nullable": false
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
       }
     },
@@ -30,6 +56,13 @@
         "location": {
           "type": "varchar(255)",
           "nullable": false
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         },
         "manager_id": {
           "type": "integer",
@@ -52,7 +85,16 @@
           "nullable": false,
           "default": "UTC"
         }
-      }
+      },
+      "unique_constraints": [
+        {
+          "name": "uq_branches_id_business_id",
+          "columns": [
+            "id",
+            "business_id"
+          ]
+        }
+      ]
     },
     "employees": {
       "columns": {
@@ -84,6 +126,13 @@
           "nullable": false,
           "default": 0
         },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
+        },
         "branch_id": {
           "type": "integer",
           "nullable": false,
@@ -101,7 +150,30 @@
           "nullable": false,
           "default": []
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_employees_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_employees_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "tickets": {
       "columns": {
@@ -176,8 +248,38 @@
         "request_hash": {
           "type": "varchar(64)",
           "nullable": true
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_tickets_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_tickets_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "room_categories": {
       "columns": {
@@ -205,8 +307,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_room_categories_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_room_categories_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "floors": {
       "columns": {
@@ -234,8 +366,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_floors_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_floors_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "rooms": {
       "columns": {
@@ -284,8 +446,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_rooms_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_rooms_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "bookings": {
       "columns": {
@@ -297,8 +489,7 @@
         },
         "code": {
           "type": "varchar(50)",
-          "nullable": false,
-          "unique": true
+          "nullable": false
         },
         "branch_id": {
           "type": "integer",
@@ -327,8 +518,47 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "unique_constraints": [
+        {
+          "name": "uq_bookings_business_code",
+          "columns": [
+            "business_id",
+            "code"
+          ]
+        }
+      ],
+      "foreign_key_constraints": [
+        {
+          "name": "fk_bookings_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_bookings_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "customers": {
       "columns": {
@@ -344,8 +574,7 @@
         },
         "booking_id": {
           "type": "varchar(50)",
-          "nullable": false,
-          "unique": true
+          "nullable": false
         },
         "aadhaar_number": {
           "type": "varchar(20)",
@@ -378,8 +607,47 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "unique_constraints": [
+        {
+          "name": "uq_customers_business_booking_id",
+          "columns": [
+            "business_id",
+            "booking_id"
+          ]
+        }
+      ],
+      "foreign_key_constraints": [
+        {
+          "name": "fk_customers_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_customers_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "stays": {
       "columns": {
@@ -445,8 +713,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_stays_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_stays_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "tasks": {
       "columns": {
@@ -569,8 +867,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_tasks_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_tasks_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "room_locks": {
       "columns": {
@@ -628,8 +956,38 @@
         "release_note": {
           "type": "text",
           "nullable": true
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_room_locks_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_room_locks_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "resources": {
       "columns": {
@@ -671,8 +1029,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_resources_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_resources_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "audit_log": {
       "columns": {
@@ -726,8 +1114,38 @@
           "type": "timestamp",
           "nullable": false,
           "default": "now"
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
-      }
+      },
+      "foreign_key_constraints": [
+        {
+          "name": "fk_audit_log_branch_business",
+          "columns": [
+            "branch_id",
+            "business_id"
+          ],
+          "ref_columns": [
+            "branches.id",
+            "branches.business_id"
+          ],
+          "ondelete": "SET NULL (branch_id)"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ix_audit_log_business_branch",
+          "columns": [
+            "business_id",
+            "branch_id"
+          ]
+        }
+      ]
     },
     "notifications": {
       "columns": {
@@ -772,7 +1190,117 @@
         "read_at": {
           "type": "timestamp",
           "nullable": true
+        },
+        "business_id": {
+          "type": "integer",
+          "nullable": false,
+          "references": "businesses.id",
+          "ondelete": "RESTRICT",
+          "index": true
         }
+      },
+      "indexes": [
+        {
+          "name": "ix_notifications_business_user",
+          "columns": [
+            "business_id",
+            "user_type",
+            "user_id"
+          ]
+        }
+      ]
+    },
+    "billing_settings": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "unique": true, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "legal_name": { "type": "varchar(160)", "nullable": false },
+        "gstin": { "type": "varchar(20)", "nullable": true },
+        "state_code": { "type": "varchar(10)", "nullable": false, "default": "27" },
+        "invoice_prefix": { "type": "varchar(20)", "nullable": false, "default": "INV-" },
+        "next_invoice_number": { "type": "integer", "nullable": false, "default": 1 },
+        "gst_rate": { "type": "double", "nullable": false, "default": 12.0 },
+        "updated_at": { "type": "timestamp", "nullable": false, "default": "now" }
+      }
+    },
+    "invoices": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "CASCADE", "index": true },
+        "booking_id": { "type": "integer", "nullable": false, "references": "bookings.id", "ondelete": "CASCADE", "index": true },
+        "invoice_number": { "type": "varchar(50)", "nullable": false },
+        "customer_name": { "type": "varchar(120)", "nullable": false },
+        "customer_phone": { "type": "varchar(20)", "nullable": true },
+        "sac_code": { "type": "varchar(12)", "nullable": false, "default": "996311" },
+        "subtotal": { "type": "double", "nullable": false },
+        "cgst_amount": { "type": "double", "nullable": false, "default": 0 },
+        "sgst_amount": { "type": "double", "nullable": false, "default": 0 },
+        "igst_amount": { "type": "double", "nullable": false, "default": 0 },
+        "total_amount": { "type": "double", "nullable": false },
+        "payment_status": { "type": "varchar(20)", "nullable": false, "default": "unpaid" },
+        "issued_at": { "type": "timestamp", "nullable": false, "default": "now" }
+      },
+      "unique_constraints": [
+        { "name": "uq_invoices_business_number", "columns": ["business_id", "invoice_number"] }
+      ]
+    },
+    "payment_links": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "branch_id": { "type": "integer", "nullable": false, "references": "branches.id", "ondelete": "CASCADE", "index": true },
+        "booking_id": { "type": "integer", "nullable": false, "references": "bookings.id", "ondelete": "CASCADE", "index": true },
+        "token": { "type": "varchar(64)", "nullable": false, "unique": true },
+        "customer_name": { "type": "varchar(120)", "nullable": false },
+        "customer_phone": { "type": "varchar(20)", "nullable": false },
+        "amount": { "type": "double", "nullable": false },
+        "status": { "type": "varchar(20)", "nullable": false, "default": "created" },
+        "paid_at": { "type": "timestamp", "nullable": true },
+        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
+      }
+    },
+    "whatsapp_connections": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "unique": true, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "waba_id": { "type": "varchar(80)", "nullable": false },
+        "phone_number_id": { "type": "varchar(80)", "nullable": false },
+        "display_phone": { "type": "varchar(30)", "nullable": true },
+        "access_token": { "type": "text", "nullable": false },
+        "verify_token": { "type": "varchar(80)", "nullable": false },
+        "status": { "type": "varchar(20)", "nullable": false, "default": "connected" },
+        "connected_at": { "type": "timestamp", "nullable": false, "default": "now" }
+      }
+    },
+    "whatsapp_templates": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "name": { "type": "varchar(80)", "nullable": false },
+        "category": { "type": "varchar(40)", "nullable": false },
+        "body": { "type": "text", "nullable": false },
+        "status": { "type": "varchar(20)", "nullable": false, "default": "pending" },
+        "auto_trigger": { "type": "boolean", "nullable": false, "default": true },
+        "updated_at": { "type": "timestamp", "nullable": false, "default": "now" }
+      },
+      "unique_constraints": [
+        { "name": "uq_whatsapp_templates_business_name", "columns": ["business_id", "name"] }
+      ]
+    },
+    "whatsapp_messages": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "business_id": { "type": "integer", "nullable": false, "references": "businesses.id", "ondelete": "RESTRICT", "index": true },
+        "customer_id": { "type": "integer", "nullable": true },
+        "booking_id": { "type": "integer", "nullable": true },
+        "customer_phone": { "type": "varchar(20)", "nullable": false },
+        "customer_name": { "type": "varchar(120)", "nullable": true },
+        "direction": { "type": "varchar(12)", "nullable": false },
+        "message_text": { "type": "text", "nullable": false },
+        "template_name": { "type": "varchar(80)", "nullable": true },
+        "verification_status": { "type": "varchar(24)", "nullable": false, "default": "none" },
+        "created_at": { "type": "timestamp", "nullable": false, "default": "now" }
       }
     }
   },
@@ -782,7 +1310,11 @@
       "GET /health",
       "POST /ceos/register",
       "POST /auth/ceo/login",
-      "POST /auth/employee/login"
+      "POST /auth/employee/login",
+      "GET /pay/{token}",
+      "POST /pay/{token}/complete",
+      "GET /webhooks/whatsapp/{business_id}",
+      "POST /webhooks/whatsapp/{business_id}"
     ],
     "always_allowed": [
       "GET /auth/me",
@@ -807,7 +1339,16 @@
       "POST /tasks/{task_id}/reject",
       "POST /notifications/{notification_id}/read",
       "POST /rooms/{room_id}/lock",
-      "POST /rooms/{room_id}/unlock"
+      "POST /rooms/{room_id}/unlock",
+      "POST /billing/settings",
+      "POST /billing/invoices",
+      "POST /payment-links",
+      "POST /whatsapp/connect",
+      "POST /whatsapp/embedded-signup",
+      "POST /whatsapp/templates",
+      "POST /whatsapp/templates/{template_id}/approve",
+      "POST /whatsapp/send",
+      "POST /whatsapp/messages/{message_id}/verify"
     ],
     "ticket_expiry_hours": 24
   }

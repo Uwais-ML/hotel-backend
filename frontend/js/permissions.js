@@ -137,6 +137,32 @@ const FEATURE_GROUPS = [
       "POST /notifications/{notification_id}/read": "Mark notifications as read",
     },
   },
+  {
+    id: "billing",
+    title: "Billing, GST & Payment Links",
+    items: {
+      "GET /billing/settings": "View GST billing settings",
+      "POST /billing/settings": "Update GST billing settings",
+      "GET /billing/invoices": "View GST invoices",
+      "POST /billing/invoices": "Issue GST invoices",
+      "GET /payment-links": "View payment links",
+      "POST /payment-links": "Create Razorpay payment links",
+    },
+  },
+  {
+    id: "whatsapp",
+    title: "WhatsApp CRM & Verification",
+    items: {
+      "GET /whatsapp/config": "View WhatsApp connection",
+      "POST /whatsapp/embedded-signup": "Connect Meta Business account",
+      "GET /whatsapp/templates": "View standardized reply templates",
+      "POST /whatsapp/templates": "Create standardized reply templates",
+      "POST /whatsapp/templates/{template_id}/approve": "Approve reply templates",
+      "GET /whatsapp/messages": "View guest WhatsApp chats",
+      "POST /whatsapp/send": "Send WhatsApp messages",
+      "POST /whatsapp/messages/{message_id}/verify": "Update document verification status",
+    },
+  },
 ];
 
 const PRESETS = [

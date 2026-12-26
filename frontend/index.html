@@ -241,6 +241,8 @@
           <a href="#/bookings" data-page="bookings"><span data-icon="calendar" class="ico"></span><span>Bookings</span></a>
           <a href="#/stays" data-page="stays"><span data-icon="key" class="ico"></span><span>Stays</span></a>
           <a href="#/customers" data-page="customers"><span data-icon="users" class="ico"></span><span>Customers</span></a>
+          <a href="#/billing" data-page="billing"><span data-icon="ticket" class="ico"></span><span>Billing &amp; GST</span></a>
+          <a href="#/whatsapp" data-page="whatsapp"><span data-icon="bell" class="ico"></span><span>WhatsApp CRM</span></a>
         </div>
 
         <div class="nav-group">
@@ -646,6 +648,101 @@
           <div class="card">
             <h2>Notifications <span id="notifications-count" class="hint"></span></h2>
             <div id="notifications-list"></div>
+          </div>
+        </section>
+
+        <!-- Billing & GST -->
+        <section class="page hidden" id="page-billing">
+          <div class="card">
+            <h2>Issue GST Invoice or Payment Link</h2>
+            <div class="inline-form">
+              <label>Booking <select id="billing-booking-select"></select></label>
+              <label class="check-line"><input type="checkbox" id="billing-interstate"> Interstate (IGST)</label>
+              <div class="actions">
+                <button type="button" id="billing-create-invoice-btn" class="primary">Issue GST Invoice</button>
+                <button type="button" id="billing-create-link-btn">Create Razorpay Link</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>GST Invoices</h2>
+            <div id="invoices-list"></div>
+          </div>
+
+          <div class="card">
+            <h2>Payment Links</h2>
+            <div id="payment-links-list"></div>
+          </div>
+
+          <div class="card" data-ceo>
+            <h2>Business GST Settings</h2>
+            <form id="billing-settings-form" class="inline-form">
+              <label>Legal Name <input name="legal_name" required></label>
+              <label>GSTIN <input name="gstin" placeholder="27AAAAA0000A1Z5"></label>
+              <label>State Code <input name="state_code" value="27" required></label>
+              <label>Invoice Prefix <input name="invoice_prefix" value="INV-" required></label>
+              <label>GST Rate (%) <input name="gst_rate" type="number" step="0.5" min="0" max="28" value="12" required></label>
+              <button type="submit">Save GST Settings</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- WhatsApp CRM -->
+        <section class="page hidden" id="page-whatsapp">
+          <div class="card">
+            <h2>Meta Business &amp; WhatsApp Connection</h2>
+            <p class="hint">Connect your Meta WhatsApp Business account using Embedded Signup to send standardized guest alerts and track document verification.</p>
+            <div class="info-grid">
+              <div class="info-item"><div class="info-label">Status</div><div class="info-value" id="wa-connection-status">-</div></div>
+              <div class="info-item"><div class="info-label">Webhook URL</div><div class="info-value"><code id="wa-webhook-url">-</code></div></div>
+              <div class="info-item"><div class="info-label">Verify Token</div><div class="info-value"><code id="wa-verify-token">-</code></div></div>
+            </div>
+            <div class="actions">
+              <button type="button" id="wa-embedded-signup-btn" class="primary">Connect with Meta Embedded Signup</button>
+            </div>
+            <form id="wa-manual-connect-form" class="inline-form hidden">
+              <label>WABA ID <input name="waba_id" placeholder="Meta Business WABA ID" required></label>
+              <label>Phone Number ID <input name="phone_number_id" placeholder="Meta Phone Number ID" required></label>
+              <label>Display Phone <input name="display_phone" placeholder="+91 98765 43210"></label>
+              <label>Access Token <input name="access_token" type="password" placeholder="Meta System User Token"></label>
+              <button type="submit" class="primary">Save Connection</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Standardized Guest Replies</h2>
+            <div id="wa-templates-list"></div>
+            <form id="wa-template-form" class="inline-form">
+              <label>Template Name <input name="name" placeholder="e.g. early_checkin_ready" required></label>
+              <label>Category
+                <select name="category">
+                  <option value="booking_confirmation">Booking confirmation</option>
+                  <option value="document_verification">Document verification</option>
+                  <option value="payment_link">Payment link</option>
+                  <option value="welcome">Welcome</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+              <label class="span-2">Reply Message <input name="body" placeholder="Hello {{guest_name}}, ..." required></label>
+              <button type="submit">Add Standardized Reply</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Send WhatsApp Message</h2>
+            <form id="wa-send-form" class="inline-form">
+              <label>Guest Phone <input name="customer_phone" placeholder="+919876543210" required></label>
+              <label>Guest Name <input name="customer_name" placeholder="Guest name"></label>
+              <label>Standardized Reply <select name="template_name" id="wa-send-template"></select></label>
+              <label class="span-2">Custom Message (optional) <input name="message_text" placeholder="Leave blank to use selected standardized reply"></label>
+              <button type="submit" class="primary">Send Message</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Guest Chats &amp; Document Verification</h2>
+            <div id="wa-messages-list"></div>
           </div>
         </section>
       </main>

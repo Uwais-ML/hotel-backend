@@ -1,5 +1,19 @@
 import { $, actionButton, api, cell, clearMessage, formatWhen, refreshApp, showMessage, store } from "./core.js";
 
+function formatTicketAction(action) {
+  return String(action || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatTicketPayload(payload) {
+  if (!payload || typeof payload !== "object") return "-";
+  const entries = Object.entries(payload).filter(([, v]) => v !== null && v !== "");
+  if (!entries.length) return "-";
+  return entries
+    .slice(0, 4)
+    .map(([k, v]) => `${k.replace(/_/g, " ")}: ${Array.isArray(v) ? v.length + " selected" : v}`)
+    .join(" · ");
+}
+
 export async function loadTickets() {
   const container = $("tickets-list");
   try {
@@ -18,10 +32,10 @@ export async function loadTickets() {
       const tr = document.createElement("tr");
       tr.append(
         cell(t.id),
-        cell(t.action),
+        cell(formatTicketAction(t.action)),
         cell(t.branch_id),
         cell(t.target_id),
-        cell(JSON.stringify(t.payload)),
+        cell(formatTicketPayload(t.payload)),
         cell(t.reason),
         cell(t.expires_at ? formatWhen(t.expires_at) : "-")
       );

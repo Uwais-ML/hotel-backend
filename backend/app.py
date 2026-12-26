@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.routers import (
     auth,
     availability,
+    billing,
     bookings,
     branches,
     customers,
@@ -34,6 +35,7 @@ from backend.routers import (
     stays,
     tasks,
     tickets,
+    whatsapp,
 )
 from db.database import init_db
 
@@ -74,6 +76,8 @@ for _router in (
     tasks.router,
     notifications.router,
     tickets.router,
+    billing.router,
+    whatsapp.router,
 ):
     app.include_router(_router)
 

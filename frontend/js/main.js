@@ -29,6 +29,8 @@ import { loadNotifications } from "./notifications.js";
 import { loadTasks } from "./tasks.js";
 import { loadTickets } from "./tickets.js";
 import { loadDashboard } from "./dashboard.js";
+import { loadBilling } from "./billing.js";
+import { loadWhatsApp } from "./whatsapp.js";
 
 const PAGE_TITLES = {
   dashboard: "Dashboard",
@@ -44,6 +46,8 @@ const PAGE_TITLES = {
   tasks: "Tasks",
   tickets: "Tickets",
   notifications: "Notifications",
+  billing: "Billing & GST",
+  whatsapp: "WhatsApp CRM",
 };
 
 const PAGE_LOADERS = {
@@ -60,6 +64,8 @@ const PAGE_LOADERS = {
   tasks: () => loadTasks(),
   tickets: () => loadTickets(),
   notifications: () => loadNotifications(),
+  billing: () => loadBilling(),
+  whatsapp: () => loadWhatsApp(),
 };
 
 const PAGE_PERMISSIONS = {
@@ -72,6 +78,8 @@ const PAGE_PERMISSIONS = {
   customers: ["GET /customers"],
   employees: ["GET /employees", "POST /employees", "GET /employees/{employee_id}"],
   tasks: ["GET /tasks"],
+  billing: ["GET /billing/invoices", "GET /payment-links"],
+  whatsapp: ["GET /whatsapp/messages", "GET /whatsapp/templates"],
 };
 
 const BOTTOM_NAV_ORDER = [
@@ -238,6 +246,8 @@ function scheduleBackgroundPrefetch() {
       ["tickets", "/tickets"],
       ["customers", "/customers"],
       ["resources", "/resources"],
+      ["billing", "/billing/invoices"],
+      ["whatsapp", "/whatsapp/messages"],
     ];
     for (const [page, endpoint] of targets) {
       if (canSeePage(page)) prefetchGet(endpoint);

@@ -15,12 +15,16 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
+    Float,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     MetaData,
     String,
     Table,
     Text,
+    UniqueConstraint,
     create_engine,
     func,
     text,
@@ -45,6 +49,8 @@ def load_schema() -> dict[str, Any]:
 def _sql_type(name: str):
     if name == "integer":
         return Integer
+    if name in ("float", "double"):
+        return Float
     if name == "text":
         return Text
     if name == "boolean":
@@ -103,11 +109,37 @@ def build_metadata() -> tuple[MetaData, dict[str, Table]]:
                 kwargs["autoincrement"] = True
             if col.get("unique"):
                 kwargs["unique"] = True
+            if col.get("index"):
+                kwargs["index"] = True
             if "default" in col:
                 kwargs["server_default"] = _server_default(col["default"], col["type"])
             columns.append(Column(col_name, sql_type, *args, **kwargs))
 
-        tables[table_name] = Table(table_name, metadata, *columns)
+        table_items: list[Any] = list(columns)
+
+        for idx, uq in enumerate(spec.get("unique_constraints", [])):
+            uq_cols = uq["columns"]
+            uq_name = uq.get("name") or f"uq_{table_name}_{'_'.join(uq_cols)}"
+            table_items.append(UniqueConstraint(*uq_cols, name=uq_name))
+
+        for fk in spec.get("foreign_key_constraints", []):
+            fk_cols = fk["columns"]
+            ref_cols = fk["ref_columns"]
+            fk_kwargs = {
+                "name": fk.get("name") or f"fk_{table_name}_{'_'.join(fk_cols)}",
+                "use_alter": fk.get("use_alter", True),
+            }
+            if fk.get("ondelete"):
+                fk_kwargs["ondelete"] = fk["ondelete"]
+            table_items.append(ForeignKeyConstraint(fk_cols, ref_cols, **fk_kwargs))
+
+        table = Table(table_name, metadata, *table_items)
+        for ix in spec.get("indexes", []):
+            ix_cols = ix["columns"]
+            ix_name = ix.get("name") or f"ix_{table_name}_{'_'.join(ix_cols)}"
+            Index(ix_name, *(table.c[c] for c in ix_cols))
+
+        tables[table_name] = table
 
     return metadata, tables
 
@@ -118,7 +150,11 @@ def get_engine() -> Engine:
 
 
 def init_db() -> None:
-    """Create all tables defined in db.schema.json if they do not exist yet."""
+    """Create all tables defined in db.schema.json if they do not exist yet.
+
+    Does NOT run data or schema migrations automatically. Use
+    scripts/migrate_multi_tenant.py for existing databases.
+    """
     metadata, _ = build_metadata()
     metadata.create_all(get_engine())
 
