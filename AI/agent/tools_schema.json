@@ -109,9 +109,10 @@
       "parameters": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["floor_number"],
         "properties": {
           "floor_number": { "type": "integer", "minimum": -5, "maximum": 200 },
+          "floor_start": { "type": "integer", "minimum": -5, "maximum": 200 },
+          "floor_end": { "type": "integer", "minimum": -5, "maximum": 200 },
           "room_number": { "type": "string", "maxLength": 20 },
           "count": { "type": "integer", "minimum": 1, "maximum": 100 },
           "room_type": { "type": "string", "maxLength": 50 },
@@ -156,6 +157,15 @@
           "status": { "type": "string", "maxLength": 20 },
           "ticket_id": { "type": "integer", "minimum": 1, "maximum": 1000000000 }
         }
+      }
+    },
+    {
+      "name": "last_result",
+      "description": "Report the result of the last write action the agent ran for this user (for example 'did you do it?').",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
       }
     }
   ]

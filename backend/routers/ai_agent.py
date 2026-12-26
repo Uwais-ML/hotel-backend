@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -302,79 +303,141 @@ def _create_branch_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, 
         return _error_summary("Could not create branch", exc)
     ticket = _ticket_from_response(res)
     if ticket is not None:
-        return {
-            "status": "ticket_raised",
-            "ticket_id": ticket.get("id"),
-            "summary": (
-                f"Ticket #{ticket.get('id')} raised for CEO approval: create new branch '{location}'. "
-                "The CEO can accept or decline it on the Tickets page."
-            ),
-        }
+        summary = (
+            f"Ticket #{ticket.get('id')} raised for CEO approval: create new branch '{location}'. "
+            "The CEO can accept or decline it on the Tickets page."
+        )
+        _remember_result(caller, summary)
+        return {"status": "ticket_raised", "ticket_id": ticket.get("id"), "summary": summary}
     branch_id = res.get("id") if isinstance(res, dict) else None
-    return {
-        "status": "created",
-        "branch_id": branch_id,
-        "summary": f"Created branch '{location}' (ID {branch_id}). Now ask me to add floors and rooms to it.",
-    }
+    summary = f"Created branch '{location}' (ID {branch_id}). Now ask me to add floors and rooms to it."
+    _remember_result(caller, summary)
+    return {"status": "created", "branch_id": branch_id, "summary": summary}
+
+
+_AGENT_STATE_TTL_SECONDS = 900
+_pending_actions: dict[tuple[int, str, int], dict[str, Any]] = {}
+_last_results: dict[tuple[int, str, int], dict[str, Any]] = {}
+
+
+def _agent_state_key(caller: CallerContext) -> tuple[int, str, int]:
+    return (caller.business_id, caller.user_type, caller.user_id)
+
+
+def _remember_pending(caller: CallerContext, action: str, args: dict[str, Any]) -> None:
+    _pending_actions[_agent_state_key(caller)] = {"action": action, "args": dict(args), "at": time.time()}
+
+
+def _remember_result(caller: CallerContext, summary: str) -> None:
+    _last_results[_agent_state_key(caller)] = {"summary": summary, "at": time.time()}
+    _pending_actions.pop(_agent_state_key(caller), None)
+
+
+def _last_result_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    entry = _last_results.get(_agent_state_key(caller))
+    if not entry or time.time() - entry["at"] > 3600:
+        return {
+            "status": "none",
+            "summary": "I have no recent action to report. Ask me to add rooms, create a branch, or list tickets.",
+        }
+    return {"status": "ok", "summary": f"My last action: {entry['summary']}"}
+
+
+def _format_number_runs(numbers: list[int]) -> str:
+    if not numbers:
+        return ""
+    parts: list[str] = []
+    start = prev = numbers[0]
+    for n in numbers[1:]:
+        if n == prev + 1:
+            prev = n
+            continue
+        parts.append(str(start) if start == prev else f"{start}-{prev}")
+        start = prev = n
+    parts.append(str(start) if start == prev else f"{start}-{prev}")
+    return ", ".join(parts)
+
+
+def _merge_add_rooms_args(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
+    """Merge a follow-up reply with the floor or branch the agent asked about."""
+    state_key = _agent_state_key(caller)
+    pending = _pending_actions.get(state_key)
+    if not pending:
+        return args
+    if pending.get("action") != "add_rooms" or time.time() - pending.get("at", 0) > _AGENT_STATE_TTL_SECONDS:
+        _pending_actions.pop(state_key, None)
+        return args
+    merged = dict(pending.get("args") or {})
+    for name, value in args.items():
+        if name == "reason":
+            continue
+        if name == "branch":
+            hint = str(value or "").strip()
+            old_hint = str(merged.get("branch") or "").strip()
+            if hint and hint.lower() not in old_hint.lower():
+                merged["branch"] = (old_hint + " " + hint).strip() if old_hint else hint
+        elif value not in (None, "", [], {}):
+            merged[name] = value
+    return merged
+
+
+def _floor_numbers_from_args(args: dict[str, Any]) -> tuple[list[int], str | None]:
+    floor_start, floor_end = args.get("floor_start"), args.get("floor_end")
+    if floor_start not in (None, "") and floor_end not in (None, ""):
+        try:
+            start, end = int(floor_start), int(floor_end)
+        except (TypeError, ValueError):
+            return [], "Floor numbers must be whole numbers."
+        if start > end:
+            start, end = end, start
+        if end - start > 30:
+            return [], "I can add rooms on at most 30 floors in one request."
+        return list(range(start, end + 1)), None
+    try:
+        return [int(args.get("floor_number"))], None
+    except (TypeError, ValueError):
+        return [], (
+            "Tell me the floor number to add the rooms on (for example, floor 2), "
+            "or a floor range such as 'from 2nd floor to 6th'."
+        )
 
 
 def _add_rooms_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
     from backend.routers import layout as layout_router
 
-    try:
-        floor_number = int(args.get("floor_number"))
-    except (TypeError, ValueError):
-        return {"status": "needs_info", "summary": "Tell me the floor number to add the rooms on (for example, floor 2)."}
+    args = _merge_add_rooms_args(caller, args)
+    floor_numbers, floor_err = _floor_numbers_from_args(args)
+    if floor_err:
+        _remember_pending(caller, "add_rooms", args)
+        return {"status": "needs_info", "summary": floor_err}
     with get_connection() as conn:
         branch, err = _resolve_branch(conn, caller, args.get("branch"))
         if branch is None:
+            _remember_pending(caller, "add_rooms", args)
             return {"status": "needs_info", "summary": err}
-        floor = _one(
+        fl_rows = _all(
             conn.execute(
                 select(floors).where(
                     floors.c.business_id == caller.business_id,
                     floors.c.branch_id == branch["id"],
-                    floors.c.floor_number == floor_number,
                 )
             )
         )
+        floor_by_number = {f["floor_number"]: f for f in fl_rows}
+        room_counts: dict[int, int] = {}
+        for row in _all(
+            conn.execute(
+                select(rooms.c.floor_id).where(
+                    rooms.c.business_id == caller.business_id,
+                    rooms.c.branch_id == branch["id"],
+                )
+            )
+        ):
+            room_counts[row["floor_id"]] = room_counts.get(row["floor_id"], 0) + 1
+
     user = _user_from_caller(caller)
     reason = str(args.get("reason") or "").strip() or "Requested through CRM Agent"
     location = branch["location"]
-
-    floor_created = False
-    if floor is None:
-        if not _can_use(caller, "POST", "/floors"):
-            raise PermissionError(
-                f"RBAC blocked: you need POST /floors permission to add a new floor to {location}."
-            )
-        try:
-            floor_payload = _validate_model(
-                FloorCreate,
-                {"branch_id": branch["id"], "floor_number": floor_number, "name": f"Floor {floor_number}"},
-            )
-            res = layout_router.create_floor(
-                request=_ToolRequest("POST", "/floors"),
-                payload=floor_payload,
-                user=user,
-                reason=reason,
-            )
-        except HTTPException as exc:
-            return _error_summary("Could not add floor", exc)
-        ticket = _ticket_from_response(res)
-        if ticket is not None:
-            return {
-                "status": "ticket_raised",
-                "ticket_id": ticket.get("id"),
-                "summary": (
-                    f"Ticket #{ticket.get('id')} raised for CEO approval: add Floor {floor_number} to {location}. "
-                    "After the CEO accepts it, ask me again to add the rooms."
-                ),
-            }
-        floor = res if isinstance(res, dict) else None
-        if not floor or "id" not in floor:
-            return {"status": "error", "summary": "Could not add floor: the server returned no floor."}
-        floor_created = True
 
     room_number = str(args.get("room_number") or "").strip()
     raw_count = args.get("count")
@@ -384,129 +447,220 @@ def _add_rooms_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]
         return {"status": "error", "summary": "Room count must be a whole number between 1 and 100."}
     if count is not None and (isinstance(raw_count, bool) or count < 1 or count > 100):
         return {"status": "error", "summary": "Room count must be a whole number between 1 and 100."}
-    if not room_number and count and floor_number >= 0:
-        room_number = f"{floor_number}01"
-    if not room_number:
-        if floor_created:
-            return {
-                "status": "created",
-                "summary": f"Added Floor {floor_number} to {location}. Tell me the first room number and how many rooms to add.",
-            }
-        return {
-            "status": "needs_info",
-            "summary": f"Floor {floor_number} already exists in {location}. Give me the first room number (for example 201) and how many rooms to add.",
-        }
-    count = count or 1
     room_type = str(args.get("room_type") or "normal").strip() or "normal"
+    # Use the existing category label (for example "Normal") so new rooms match old ones.
+    with get_connection() as conn:
+        category = conn.execute(
+            select(room_categories.c.name).where(
+                room_categories.c.business_id == caller.business_id,
+                room_categories.c.branch_id == branch["id"],
+                func.lower(room_categories.c.name) == room_type.lower(),
+            )
+        ).first()
+    if category is not None:
+        room_type = category[0]
     facilities = args.get("facilities") or []
     packages = args.get("packages") or []
     notes = args.get("notes")
 
-    if room_type.lower() != "normal":
-        with get_connection() as conn:
-            category_exists = conn.execute(
-                select(room_categories.c.id).where(
-                    room_categories.c.business_id == caller.business_id,
-                    room_categories.c.branch_id == branch["id"],
-                    func.lower(room_categories.c.name) == room_type.lower(),
-                )
-            ).first()
-        if not category_exists:
-            category_path = f"/branches/{branch['id']}/room-categories"
-            if not _can_use(caller, "POST", category_path):
-                raise PermissionError(
-                    f"RBAC blocked: you need POST {category_path} permission to add the room category '{room_type}'."
-                )
+    if room_type.lower() != "normal" and category is None:
+        category_path = f"/branches/{branch['id']}/room-categories"
+        if not _can_use(caller, "POST", category_path):
+            raise PermissionError(
+                f"RBAC blocked: you need POST {category_path} permission to add the room category '{room_type}'."
+            )
+        try:
+            category_payload = _validate_model(RoomCategoryCreate, {"name": room_type})
+            res = layout_router.create_room_category(
+                branch_id=branch["id"],
+                request=_ToolRequest(
+                    "POST",
+                    "/branches/{branch_id}/room-categories",
+                    {"branch_id": branch["id"]},
+                ),
+                payload=category_payload,
+                user=user,
+                reason=reason,
+            )
+        except HTTPException as exc:
+            return _error_summary("Could not add room category", exc)
+        ticket = _ticket_from_response(res)
+        if ticket is not None:
+            summary = (
+                f"Ticket #{ticket.get('id')} raised for CEO approval: add room category '{room_type}' to {location}. "
+                "After the CEO accepts it, ask me again to add the rooms."
+            )
+            _remember_result(caller, summary)
+            return {"status": "ticket_raised", "ticket_id": ticket.get("id"), "summary": summary}
+
+    multi_floor = len(floor_numbers) > 1
+    added_parts: list[str] = []
+    added_floors: list[int] = []
+    added_total = 0
+    skipped_parts: list[str] = []
+    ticket_info: dict[str, Any] | None = None
+
+    for floor_number in floor_numbers:
+        floor = floor_by_number.get(floor_number)
+        if multi_floor and floor is not None and room_counts.get(floor["id"], 0) > 0:
+            skipped_parts.append(f"Floor {floor_number} (already has {room_counts[floor['id']]} rooms)")
+            continue
+
+        floor_created = False
+        if floor is None:
+            if not _can_use(caller, "POST", "/floors"):
+                return {
+                    "status": "error",
+                    "summary": f"RBAC blocked: you need POST /floors permission to add a new floor to {location}.",
+                }
             try:
-                category_payload = _validate_model(RoomCategoryCreate, {"name": room_type})
-                res = layout_router.create_room_category(
-                    branch_id=branch["id"],
-                    request=_ToolRequest(
-                        "POST",
-                        "/branches/{branch_id}/room-categories",
-                        {"branch_id": branch["id"]},
-                    ),
-                    payload=category_payload,
+                floor_payload = _validate_model(
+                    FloorCreate,
+                    {"branch_id": branch["id"], "floor_number": floor_number, "name": f"Floor {floor_number}"},
+                )
+                res = layout_router.create_floor(
+                    request=_ToolRequest("POST", "/floors"),
+                    payload=floor_payload,
                     user=user,
                     reason=reason,
                 )
             except HTTPException as exc:
-                return _error_summary("Could not add room category", exc)
+                ticket_info = _error_summary("Could not add floor", exc)
+                break
             ticket = _ticket_from_response(res)
             if ticket is not None:
-                return {
+                ticket_info = {
                     "status": "ticket_raised",
                     "ticket_id": ticket.get("id"),
                     "summary": (
-                        f"Ticket #{ticket.get('id')} raised for CEO approval: add room category '{room_type}' to {location}. "
+                        f"Ticket #{ticket.get('id')} raised for CEO approval: add Floor {floor_number} to {location}. "
                         "After the CEO accepts it, ask me again to add the rooms."
                     ),
                 }
+                break
+            floor = res if isinstance(res, dict) else None
+            if not floor or "id" not in floor:
+                ticket_info = {"status": "error", "summary": "Could not add floor: the server returned no floor."}
+                break
+            floor_by_number[floor_number] = floor
+            floor_created = True
 
-    use_bulk = count > 1
-    if not use_bulk and not _can_use(caller, "POST", "/rooms"):
-        if _can_use(caller, "POST", "/rooms/bulk"):
-            use_bulk = True
-        else:
-            raise PermissionError("RBAC blocked: you need POST /rooms or POST /rooms/bulk permission to add rooms.")
-    if use_bulk and count > 1 and not _can_use(caller, "POST", "/rooms/bulk"):
-        raise PermissionError(
-            f"RBAC blocked: you need POST /rooms/bulk permission to add {count} rooms at once."
-        )
+        first_room = room_number or (f"{floor_number}01" if floor_number >= 0 else "")
+        if not first_room:
+            if floor_created:
+                ticket_info = {
+                    "status": "created",
+                    "summary": f"Added Floor {floor_number} to {location}. Tell me the first room number and how many rooms to add.",
+                }
+            else:
+                ticket_info = {
+                    "status": "needs_info",
+                    "summary": f"Floor {floor_number} already exists in {location}. Give me the first room number (for example 201) and how many rooms to add.",
+                }
+            break
 
-    data = {
-        "floor_id": floor["id"],
-        "room_number": room_number,
-        "room_type": room_type,
-        "facilities": facilities,
-        "packages": packages,
-        "notes": notes,
-    }
-    try:
+        floor_count = count or 1
+        use_bulk = floor_count > 1
+        if not use_bulk and not _can_use(caller, "POST", "/rooms"):
+            if _can_use(caller, "POST", "/rooms/bulk"):
+                use_bulk = True
+            else:
+                return {
+                    "status": "error",
+                    "summary": "RBAC blocked: you need POST /rooms or POST /rooms/bulk permission to add rooms.",
+                }
+        if use_bulk and floor_count > 1 and not _can_use(caller, "POST", "/rooms/bulk"):
+            return {
+                "status": "error",
+                "summary": f"RBAC blocked: you need POST /rooms/bulk permission to add {floor_count} rooms at once.",
+            }
+
+        data = {
+            "floor_id": floor["id"],
+            "room_number": first_room,
+            "room_type": room_type,
+            "facilities": facilities,
+            "packages": packages,
+            "notes": notes,
+        }
+        try:
+            if use_bulk:
+                data["count"] = floor_count
+                payload = _validate_model(RoomBulkCreate, data)
+                res = layout_router.create_rooms_bulk(
+                    request=_ToolRequest("POST", "/rooms/bulk"),
+                    payload=payload,
+                    user=user,
+                    reason=reason,
+                )
+            else:
+                payload = _validate_model(RoomCreate, data)
+                res = layout_router.create_room(
+                    request=_ToolRequest("POST", "/rooms"),
+                    payload=payload,
+                    user=user,
+                    reason=reason,
+                )
+        except HTTPException as exc:
+            ticket_info = _error_summary(f"Could not add rooms on Floor {floor_number}", exc)
+            break
+
+        ticket = _ticket_from_response(res)
+        if ticket is not None:
+            noun = "room" if floor_count == 1 else f"{floor_count} rooms"
+            span = first_room if floor_count == 1 else f"{first_room} onward"
+            ticket_info = {
+                "status": "ticket_raised",
+                "ticket_id": ticket.get("id"),
+                "summary": (
+                    f"Ticket #{ticket.get('id')} raised for CEO approval: add {noun} ({span}, {room_type}) "
+                    f"on Floor {floor_number} in {location}. The CEO can accept or decline it on the Tickets page."
+                ),
+            }
+            break
+
         if use_bulk:
-            data["count"] = count
-            payload = _validate_model(RoomBulkCreate, data)
-            res = layout_router.create_rooms_bulk(
-                request=_ToolRequest("POST", "/rooms/bulk"),
-                payload=payload,
-                user=user,
-                reason=reason,
-            )
+            numbers = [str(r.get("room_number")) for r in res if isinstance(r, dict) and r.get("room_number")]
+            listed = ", ".join(numbers[:10]) + ("..." if len(numbers) > 10 else "")
+            added_total += len(numbers) or floor_count
+            added_floors.append(floor_number)
+            added_parts.append(f"Floor {floor_number}: {len(numbers) or floor_count} rooms ({listed})")
         else:
-            payload = _validate_model(RoomCreate, data)
-            res = layout_router.create_room(
-                request=_ToolRequest("POST", "/rooms"),
-                payload=payload,
-                user=user,
-                reason=reason,
-            )
-    except HTTPException as exc:
-        return _error_summary("Could not add rooms", exc)
+            added = res.get("room_number") if isinstance(res, dict) else first_room
+            added_total += 1
+            added_floors.append(floor_number)
+            added_parts.append(f"Floor {floor_number}: room {added} ({room_type})")
 
-    ticket = _ticket_from_response(res)
-    if ticket is not None:
-        noun = "room" if count == 1 else f"{count} rooms"
-        span = room_number if count == 1 else f"{room_number} onward"
-        return {
-            "status": "ticket_raised",
-            "ticket_id": ticket.get("id"),
-            "summary": (
-                f"Ticket #{ticket.get('id')} raised for CEO approval: add {noun} ({span}, {room_type}) "
-                f"on Floor {floor_number} in {location}. The CEO can accept or decline it on the Tickets page."
-            ),
-        }
-    if use_bulk:
-        numbers = [str(r.get("room_number")) for r in res if isinstance(r, dict) and r.get("room_number")]
-        listed = ", ".join(numbers[:10]) + ("..." if len(numbers) > 10 else "")
-        return {
-            "status": "created",
-            "summary": f"Added {len(numbers) or count} room(s) ({listed}) to Floor {floor_number} in {location}.",
-        }
-    added = res.get("room_number") if isinstance(res, dict) else room_number
-    return {
-        "status": "created",
-        "summary": f"Added room {added} ({room_type}) to Floor {floor_number} in {location}.",
-    }
+    if not added_parts and not skipped_parts:
+        if ticket_info is not None:
+            if ticket_info.get("status") == "ticket_raised":
+                _remember_result(caller, str(ticket_info.get("summary") or ""))
+            return ticket_info
+        return {"status": "error", "summary": "No rooms were added."}
+
+    summaries: list[str] = []
+    if added_parts:
+        if len(added_floors) == 1:
+            summaries.append(f"Added {added_parts[0]} to {location}.")
+        else:
+            summaries.append(
+                f"Added {added_total} room(s) on floors {_format_number_runs(added_floors)} in {location}: "
+                + "; ".join(added_parts)
+                + "."
+            )
+    if skipped_parts:
+        summaries.append("Skipped " + "; ".join(skipped_parts) + ".")
+    if ticket_info is not None:
+        summaries.append(str(ticket_info.get("summary") or ""))
+    summary = " ".join(part for part in summaries if part).strip()
+    status = "created"
+    if ticket_info is not None:
+        status = str(ticket_info.get("status") or status)
+    _remember_result(caller, summary)
+    result: dict[str, Any] = {"status": status, "summary": summary}
+    if ticket_info is not None and ticket_info.get("ticket_id") is not None:
+        result["ticket_id"] = ticket_info["ticket_id"]
+    return result
 
 
 _TICKET_ACTION_ALIASES: dict[str, str] = {
@@ -610,14 +764,12 @@ def _raise_ticket_ai(caller: CallerContext, args: dict[str, Any]) -> dict[str, A
     except HTTPException as exc:
         return _error_summary("Could not raise ticket", exc)
     target_text = f" on record {target_id}" if target_id is not None else ""
-    return {
-        "status": "ticket_raised",
-        "ticket_id": row.get("id"),
-        "summary": (
-            f"Ticket #{row.get('id')} raised for CEO approval: {action}{target_text}. "
-            "The CEO can accept or decline it on the Tickets page."
-        ),
-    }
+    summary = (
+        f"Ticket #{row.get('id')} raised for CEO approval: {action}{target_text}. "
+        "The CEO can accept or decline it on the Tickets page."
+    )
+    _remember_result(caller, summary)
+    return {"status": "ticket_raised", "ticket_id": row.get("id"), "summary": summary}
 
 
 def _list_tickets_db(caller: CallerContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -715,12 +867,88 @@ def _parse_floor_number(query: str) -> int | None:
     return None
 
 
+_FLOOR_RANGE_PATTERNS = (
+    re.compile(r"\bfloors?\s*(?:number\s*)?(\d+)\s*(?:-|to|through|till|until)\s*(?:floor\s*)?(\d+)\b"),
+    re.compile(
+        r"\b(?:from\s+)?(?:the\s+)?(\d+)(?:st|nd|rd|th)?\s+floor\s*(?:-|to|through|till|until)\s*"
+        r"(?:the\s+)?(?:floor\s*)?(\d+)(?:st|nd|rd|th)?\b"
+    ),
+    re.compile(r"\b(?:from\s+)?(?:the\s+)?floor\s*(\d+)\s*(?:-|to|through|till|until)\s*(?:the\s+)?floor\s*(\d+)\b"),
+)
+
+
+def _parse_floor_range(query: str) -> tuple[int, int] | None:
+    low = query.lower()
+    for pattern in _FLOOR_RANGE_PATTERNS:
+        match = pattern.search(low)
+        if match:
+            start, end = int(match.group(1)), int(match.group(2))
+            if start > end:
+                start, end = end, start
+            return start, end
+    return None
+
+
+_ROOM_TYPE_STOPWORDS = {
+    "a",
+    "an",
+    "the",
+    "new",
+    "another",
+    "more",
+    "some",
+    "single",
+    "same",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "these",
+    "those",
+    "each",
+    "every",
+    "all",
+    "floor",
+    "floors",
+    "room",
+    "rooms",
+    "category",
+    "categories",
+    "type",
+    "should",
+    "have",
+    "with",
+    "and",
+    "to",
+    "from",
+    "for",
+    "on",
+    "in",
+    "of",
+}
+
+
 def _extract_add_rooms_args(query: str) -> dict[str, Any]:
     low = query.lower()
     args: dict[str, Any] = {"reason": query[:2000], "branch": query[:255]}
-    floor_number = _parse_floor_number(low)
-    if floor_number is not None:
-        args["floor_number"] = floor_number
+    floor_range = _parse_floor_range(low)
+    if floor_range is not None:
+        args["floor_start"], args["floor_end"] = floor_range
+        # Blank the floor range so its numbers are not read as room numbers.
+        cleaned = low
+        for pattern in _FLOOR_RANGE_PATTERNS:
+            cleaned = pattern.sub(lambda m: " " * len(m.group(0)), cleaned)
+        low = cleaned
+    else:
+        floor_number = _parse_floor_number(low)
+        if floor_number is not None:
+            args["floor_number"] = floor_number
     count: int | None = None
     room_number = ""
     range_match = re.search(r"\b(\d+)\s*(?:-|to|through)\s*(\d+)\b", low)
@@ -748,32 +976,21 @@ def _extract_add_rooms_args(query: str) -> dict[str, Any]:
         args["room_number"] = room_number[:20]
     if count is not None and 1 <= count <= 100:
         args["count"] = count
+    candidates: list[str] = []
     type_match = re.search(r"\b(?:add|create|new)\s+(?:\d+\s+)?([A-Za-z][A-Za-z-]*)\s+rooms?\b", query, re.I)
     if type_match:
-        candidate = type_match.group(1)
-        if candidate.lower() not in {
-            "a",
-            "an",
-            "the",
-            "new",
-            "another",
-            "more",
-            "some",
-            "single",
-            "one",
-            "two",
-            "three",
-            "four",
-            "five",
-            "six",
-            "seven",
-            "eight",
-            "nine",
-            "ten",
-            "these",
-            "those",
-        }:
+        candidates.append(type_match.group(1))
+    for pattern in (
+        r"\b(?:all|every)\s+(?:of\s+them\s+)?(?:should\s+be\s+|are\s+)?([A-Za-z][A-Za-z-]*)\b",
+        r"\b([A-Za-z][A-Za-z-]*)\s+(?:category|type)\b",
+    ):
+        type_match = re.search(pattern, query, re.I)
+        if type_match:
+            candidates.append(type_match.group(1))
+    for candidate in candidates:
+        if candidate.lower() not in _ROOM_TYPE_STOPWORDS:
             args["room_type"] = candidate[:50]
+            break
     return args
 
 
@@ -822,10 +1039,22 @@ def _detect_agent_intent(query: str) -> tuple[str, dict[str, Any]] | None:
             args["ticket_id"] = int(id_match.group(1))
         return ("list_tickets", args)
 
+    if re.match(r"^(did you|did it|did that|is it done|is that done|have you|has it|are you done|done)\b", low) or re.search(
+        r"\b(did (you|it|that) (work|happen|done)|is it done|did the agent)\b", low
+    ):
+        return ("last_result", {})
+
     # Do not hijack booking, guest or stay questions as room additions.
     booking_words = ("book", "booking", "guest", "stay", "check-in", "check out", "checkout", "reservation", "availability", "customer")
-    if re.search(r"\b(add|create|new)\b", low) and re.search(r"\b(rooms?|floors?)\b", low) and not any(
-        w in low for w in booking_words
+    read_or_change = bool(
+        re.search(r"\b(delete|remove|update|edit|rename|change|cancel|how many|how much|count|layout)\b", low)
+        or re.match(r"^(show|list|view|what|check|tell me)\b", low)
+    )
+    if (
+        re.search(r"\brooms?\b", low)
+        and (re.search(r"\b(add|create|new|make)\b", low) or re.search(r"\bfloors?\b", low))
+        and not any(w in low for w in booking_words)
+        and not read_or_change
     ):
         return ("add_rooms", _extract_add_rooms_args(text))
 
@@ -857,6 +1086,7 @@ _agent = HotelAgent(
     add_rooms_fn=_add_rooms_db,
     raise_ticket_fn=_raise_ticket_ai,
     list_tickets_fn=_list_tickets_db,
+    last_result_fn=_last_result_db,
     intent_fn=_detect_agent_intent,
 )
 

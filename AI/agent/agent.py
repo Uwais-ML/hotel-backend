@@ -63,6 +63,7 @@ class HotelAgent:
         add_rooms_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         raise_ticket_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         list_tickets_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
+        last_result_fn: Callable[[CallerContext, dict[str, Any]], dict[str, Any]] | None = None,
         intent_fn: Callable[[str], tuple[str, dict[str, Any]] | None] | None = None,
         max_tool_calls: int = MAX_TOOL_CALLS_PER_TURN,
     ) -> None:
@@ -79,6 +80,7 @@ class HotelAgent:
         self.add_rooms_fn = add_rooms_fn
         self.raise_ticket_fn = raise_ticket_fn
         self.list_tickets_fn = list_tickets_fn
+        self.last_result_fn = last_result_fn
         self.intent_fn = intent_fn
         self.max_tool_calls = min(max_tool_calls, MAX_TOOL_CALLS_PER_TURN)
         self.history_buffer: dict[tuple[int, str], deque[dict[str, str]]] = {}
@@ -142,6 +144,11 @@ class HotelAgent:
         if tool_name == "list_tickets":
             return self.list_tickets_fn(caller, args) if self.list_tickets_fn else {
                 "summary": "Ticket lookup is not connected.",
+            }
+        if tool_name == "last_result":
+            return self.last_result_fn(caller, args) if self.last_result_fn else {
+                "status": "none",
+                "summary": "I have no recent action to report.",
             }
         raise ValueError(f"Unsupported tool: {tool_name}")
 
