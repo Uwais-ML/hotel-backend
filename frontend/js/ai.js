@@ -15,10 +15,26 @@ export function toggleCrmAgent(forceOpen) {
   if (!win) return;
   const open = typeof forceOpen === "boolean" ? forceOpen : win.classList.contains("hidden");
   win.classList.toggle("hidden", !open);
-  if (open) {
+  if (!open) {
+    win.classList.remove("expanded");
+    document.body.classList.remove("agent-expanded");
+  } else {
     loadAiAssistant();
     const input = $("ai-chat-input");
     if (input) input.focus();
+  }
+}
+
+function toggleCrmAgentExpand() {
+  const win = $("crm-agent-widget");
+  const btn = $("crm-agent-expand");
+  if (!win) return;
+  const expanded = !win.classList.contains("expanded");
+  win.classList.toggle("expanded", expanded);
+  document.body.classList.toggle("agent-expanded", expanded);
+  if (btn) {
+    btn.textContent = expanded ? "⤡" : "⤢";
+    btn.title = expanded ? "Restore compact window" : "Expand to half screen";
   }
 }
 
@@ -35,8 +51,27 @@ export async function loadAiAssistant() {
 
 const fab = $("crm-agent-fab");
 if (fab) fab.addEventListener("click", () => toggleCrmAgent());
+const expandBtn = $("crm-agent-expand");
+if (expandBtn) expandBtn.addEventListener("click", toggleCrmAgentExpand);
 const closeBtn = $("crm-agent-close");
 if (closeBtn) closeBtn.addEventListener("click", () => toggleCrmAgent(false));
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function formatAgentText(text) {
+  let html = escapeHtml(text);
+  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/^[-*]\s+(.+)$/gm, "<li>$1</li>");
+  html = html.replace(/(<li>.*<\/li>)/gs, "<ul>$1</ul>");
+  html = html.replace(/\n/g, "<br>");
+  return html;
+}
 
 function appendChatMessage(role, text, statuses = []) {
   const feed = $("ai-chat-feed");
@@ -45,20 +80,22 @@ function appendChatMessage(role, text, statuses = []) {
   if (empty) empty.remove();
 
   const card = document.createElement("div");
-  card.className = "guest-row";
-  const who = document.createElement("strong");
-  who.textContent = role === "user" ? "You" : "AI Assistant";
+  card.className = "agent-msg " + (role === "user" ? "user" : "assistant");
+  const who = document.createElement("div");
+  who.className = "agent-msg-role";
+  who.textContent = role === "user" ? "You" : "CRM Agent";
   card.append(who);
 
   if (statuses.length) {
     const st = document.createElement("div");
-    st.className = "hint";
+    st.className = "agent-msg-status";
     st.textContent = statuses.join(" → ");
     card.append(st);
   }
 
   const body = document.createElement("div");
-  body.textContent = text;
+  body.className = "agent-msg-body";
+  body.innerHTML = formatAgentText(text);
   card.append(body);
   feed.append(card);
   feed.scrollTop = feed.scrollHeight;
